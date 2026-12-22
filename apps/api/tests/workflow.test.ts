@@ -190,6 +190,34 @@ test("request workflow, isolation and concurrency", async (t) => {
         assert.equal(new Set(rows.map((r) => r.reference)).size, 3);
       },
     );
+    await t.test("ACCESS requests and untrusted decision fields", async () => {
+      const res = await request(app)
+        .post("/api/v1/requests")
+        .auth(token(owner.id), { type: "bearer" })
+        .send({ ...body("0.01"), type: "ACCESS" })
+        .expect(201);
+      const r = res.body.request;
+      assert.equal(r.type, "ACCESS");
+      assert.equal(r.amount, "0.01");
+      for (const extra of [
+        { version: 1 },
+        { actorId: owner.id },
+        { stage: 2 },
+        { status: "APPROVED" },
+      ]) {
+        await request(app)
+          .post(`/api/v1/requests/${r.id}/decisions`)
+          .auth(token(one.id), { type: "bearer" })
+          .set("If-Match", '"1"')
+          .send({ decision: "APPROVE", ...extra })
+          .expect(400);
+      }
+      assert.equal(
+        await prisma.auditEvent.count({ where: { requestId: r.id } }),
+        1,
+      );
+      await decide(r.id, one.id, 1).expect(201);
+    });
     await t.test(
       "inbox isolates assignees and single-stage approval terminates",
       async () => {
@@ -208,6 +236,13 @@ test("request workflow, isolation and concurrency", async (t) => {
           .auth(token(two.id), { type: "bearer" })
           .expect(200);
         assert(!other.body.requests.some((x: { id: string }) => x.id === r.id));
+        const waiting = await request(app)
+          .get("/api/v1/approvals/inbox?limit=100")
+          .auth(token(two.id), { type: "bearer" })
+          .expect(200);
+        assert(
+          !waiting.body.requests.some((x: { id: string }) => x.id === r.id),
+        );
         await decide(r.id, two.id, 1).expect(403);
         await decide(r.id, one.id, 1)
           .expect(201)
