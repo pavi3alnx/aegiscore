@@ -1,6 +1,6 @@
 # API plan
 
-All paths use `/api/v1`. JSON request/response bodies; authenticated routes use a verified bearer JWT. Validate IDs, enum values, strings and pagination. Decimal amounts travel as strings, must be strictly positive, and use decimal(18,2) precision and decimal arithmetic without floating-point calculations. This is a contract proposal, not implemented endpoints.
+All paths use `/api/v1`. JSON request/response bodies; authenticated routes use a verified bearer JWT. Validate IDs, enum values, strings and pagination. Decimal amounts travel as strings, must be strictly positive, and use decimal(18,2) precision and decimal arithmetic without floating-point calculations. Task 03 implements only POST /auth/login, GET /users/me, GET /users and PUT /users/:id/roles. All request, approval, approver-list and audit endpoints remain planned.
 
 | Method and path | Authorization | Proposed behavior |
 | --- | --- | --- |
@@ -31,3 +31,15 @@ Submission fields `category` and `reason` are separate and required. The server 
 For example: `GET /api/v1/audit?category=TRAVEL&stage=1&state=APPROVED&date=2026-12-22`. All provided filters combine with AND. `category` matches the associated request category; `stage` accepts 1 or 2 and matches the stage acted on in the audit event, excluding submission events whose stage is null. It does not match the next active stage. State reflects the event snapshot rather than the request?s later current state. Date applies to audit `occurred_at`, not request submission time.
 
 Implementation assumption: requesters select approvers. The backend validates every supplied approverId for active account status and current APPROVER role, excludes the requester, requires distinct stage 1/stage 2 assignees, and validates required stage coverage. Never trust frontend approver IDs or the eligibility list alone. Only the assigned approver can decide an active stage.
+
+## Task 03 authentication contract
+
+POST /api/v1/auth/login accepts `{email, password}` and returns 200 `{accessToken, tokenType: "Bearer", expiresIn, user: {id, email, displayName, roles}}`. Missing/invalid input returns 400; wrong credentials, unknown email and inactive account return the same 401 INVALID_CREDENTIALS response. Email is trimmed and matched to the stored email; case normalization is not imposed. Passwords longer than bcrypt's 72-byte limit are rejected. Client role fields are ignored.
+
+GET /api/v1/users/me requires Authorization: Bearer <token> and returns `{user: {id, email, displayName, roles}}`. Missing, malformed, expired or unverifiable tokens and inactive/deleted users receive 401 UNAUTHENTICATED. JWT uses HS256 only, configured issuer/audience, subject UUID, issued-at and expiry. Roles are loaded from the database rather than trusted token claims. Successful authentication responses use Cache-Control: no-store.
+
+GET /api/v1/users requires ADMIN and returns `{users, nextCursor}`; limit defaults to 20 (maximum 100), cursor is the last UUID and ordering is by UUID. PUT /api/v1/users/:id/roles requires ADMIN and accepts `{roles: ["REQUESTER", "APPROVER"]}`. It atomically replaces the role set, rejects duplicate/unknown names with 400 and returns `{userId, roles}`. A missing user returns 404. Empty role sets and an administrator's own role changes are allowed under the current permission matrix; there is no last-admin protection. Role changes are not added to request audit events, consistent with their required request reference.
+
+Authenticated users lacking the required role receive 403 FORBIDDEN. ADMIN does not implicitly gain APPROVER or REQUESTER. Login returns 429 RATE_LIMITED after 20 attempts per IP/15 minutes. JSON bodies are limited to 16kb; malformed JSON is 400 and oversized bodies are 413. Unexpected failures return a generic 500 without database details, credentials or stack traces.
+
+Environment: JWT_SECRET (random, at least 32 bytes), JWT_ISSUER, JWT_AUDIENCE, JWT_TTL_SECONDS (default 900; range 60-3600), DATABASE_URL and optional PORT (default 3000). No token refresh, password reset or public registration is implemented. Verify using npm run test:auth from apps/api against a dedicated seeded development database.

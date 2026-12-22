@@ -4,7 +4,7 @@ Enterprise Approval Workflow & Audit Management System for a five-day individual
 
 ## Current status
 
-Task 01 reviewed. Task 02 adds the Prisma/PostgreSQL data layer, initial migration, reusable client, development seed and database integration checks. Authentication, API endpoints, approval services and frontend features are not implemented.
+Task 01 reviewed. Task 02 adds the Prisma/PostgreSQL data layer, initial migration, reusable client, development seed and database integration checks. Task 03 adds login, JWT verification, database-backed role authorization and administrator role management. Approval services, request APIs and frontend features are not implemented.
 
 ## Proposed stack
 
@@ -26,10 +26,22 @@ React, Vite, TypeScript and Tailwind CSS for the web client; Node.js, Express an
 4. Define and review the Prisma schema and database constraints, then generate migrations.
 5. Implement authentication, workflow transactions, audit persistence and frontend pages; add meaningful authorization/concurrency tests.
 
-See [database setup and verification](docs/database.md) for Task 02 commands and limitations. No application start command exists yet.
+See [database setup and verification](docs/database.md) for Task 02 commands and limitations. Run the API from apps/api with npm run dev (development) or npm start (requires TypeScript runner dependencies).
 
 ## Planning rules
 
 Requests contain type (EXPENSE or ACCESS), separate category and reason, a strictly positive decimal amount and a server-recorded submission timestamp. Use decimal(18,2) and decimal arithmetic, never floating-point calculations. Requests up to 10,000 require one stage; larger requests require two distinct assigned approvers. Rejection requires a separate rejection reason.
 
 Implementation assumption: requesters select eligible active approvers; the backend validates all IDs, excludes self, and enforces distinct stage assignees. Only assigned approvers can decide their stages. History includes request details, current state and stage, submission timestamp, decisions and rejection reason. Admin audit filters cover category, approval stage, request state and event date. See the design documents for filter semantics and remaining assumptions.
+
+## Authentication setup (Task 03)
+
+From `apps/api`, install the lockfile dependencies, generate the Prisma client and apply migrations as described in docs/database.md. Configure `.env` locally; never commit it. DATABASE_URL must point to your development database. JWT_SECRET must be a randomly generated value of at least 32 bytes (no placeholder); JWT_ISSUER and JWT_AUDIENCE are required. JWT_TTL_SECONDS defaults to 900 and must be 60-3600. PORT defaults to 3000. Use TLS outside local development.
+
+Run `npm run dev`, `npm run test:auth`, `npm run test:db`, `npm run typecheck` and `npm run format:check` from apps/api. Integration tests require NODE_ENV=development, a dedicated seeded database and SEED_PASSWORD matching the original fixture password. Auth tests temporarily change a fixture's active status and roles and restore them in finally; do not run against shared or production data.
+
+Development seed emails: admin@aegiscore.example (ADMIN + REQUESTER), requester@aegiscore.example (REQUESTER), approver-one@aegiscore.example and approver-two@aegiscore.example (APPROVER). Use the development-only SEED_PASSWORD configured when first seeding; changing that variable does not reset existing hashes. No real credentials are documented.
+
+POST /api/v1/auth/login with email/password returns a short-lived bearer access token and safe user fields. Send Authorization: Bearer <token> to protected endpoints. Keep tokens in client memory, never URLs or logs; discard them on logout. Tokens have no refresh/revocation store and require login after expiry. Active status and roles are reloaded from PostgreSQL on each protected request. No registration endpoint exists.
+
+Login is limited to 20 attempts per IP per 15 minutes using an in-memory limiter. Proxy trust is disabled; deployments behind proxies require deliberate trusted-proxy configuration and a shared limiter for multiple instances. Existing 14 dependency advisories remain unresolved. Database owner/runtime-role separation and TLS deployment are not verified here.
