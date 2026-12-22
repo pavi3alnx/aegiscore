@@ -6,10 +6,8 @@ import {
   Files,
   PlusCircle,
   Inbox,
-  History,
   ScrollText,
   Users,
-  Settings,
   UserRound,
   PanelLeftClose,
   Menu,
@@ -24,10 +22,8 @@ const icons = {
   requests: Files,
   new: PlusCircle,
   inbox: Inbox,
-  history: History,
   audit: ScrollText,
   users: Users,
-  settings: Settings,
   profile: UserRound,
 };
 export function AppShell() {

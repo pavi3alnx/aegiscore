@@ -5,6 +5,7 @@ import jwt from "jsonwebtoken";
 import request from "supertest";
 import { createApp } from "../src/app.js";
 import { prisma } from "../src/lib/prisma.js";
+import { demoUsers } from "../src/lib/demo-users.js";
 const config = {
   secret: randomBytes(48).toString("hex"),
   issuer: "hardening",
@@ -206,9 +207,34 @@ test("business-rule hardening", async (t) => {
             rejectionReason: "Test terminal rejection",
           })
           .expect(201);
-        await roles(admin.id, ["REQUESTER"])
-          .expect(409)
-          .expect((r) => assert.equal(r.body.error.code, "LAST_ACTIVE_ADMIN"));
+        const demoAdmins = await prisma.user.findMany({
+          where: {
+            email: {
+              in: demoUsers
+                .filter((profile) => profile.role === "ADMIN")
+                .map((profile) => profile.email),
+            },
+          },
+          select: { id: true, isActive: true },
+        });
+        try {
+          for (const demoAdmin of demoAdmins)
+            await prisma.user.update({
+              where: { id: demoAdmin.id },
+              data: { isActive: false },
+            });
+          await roles(admin.id, ["REQUESTER"])
+            .expect(409)
+            .expect((r) =>
+              assert.equal(r.body.error.code, "LAST_ACTIVE_ADMIN"),
+            );
+        } finally {
+          for (const demoAdmin of demoAdmins)
+            await prisma.user.update({
+              where: { id: demoAdmin.id },
+              data: { isActive: demoAdmin.isActive },
+            });
+        }
       },
     );
   } finally {

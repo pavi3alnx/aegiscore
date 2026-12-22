@@ -10,6 +10,7 @@ import { errorHandler } from "../src/lib/errors.js";
 import { readAuthConfig } from "../src/lib/config.js";
 import { prisma } from "../src/lib/prisma.js";
 import express from "express";
+import { demoUsers } from "../src/lib/demo-users.js";
 const config = {
   secret: randomBytes(48).toString("hex"),
   issuer: "auth-tests",
@@ -32,10 +33,27 @@ test("authentication and database-backed authorization", async (t) => {
   const approver = await prisma.user.findUniqueOrThrow({
     where: { email: "approver-one@aegiscore.example" },
   });
+  const demoAdmins = await prisma.user.findMany({
+    where: {
+      email: {
+        in: demoUsers
+          .filter((profile) => profile.role === "ADMIN")
+          .map((profile) => profile.email),
+      },
+    },
+    select: { id: true, isActive: true },
+  });
   let requesterToken = "";
   let approverToken = "";
   let adminToken = "";
   try {
+    // Keep this suite's legacy last-admin scenario deterministic while preserving
+    // and restoring the active demo-admin state from the isolated test database.
+    for (const demoAdmin of demoAdmins)
+      await prisma.user.update({
+        where: { id: demoAdmin.id },
+        data: { isActive: false },
+      });
     await t.test("successful login and safe response", async () => {
       for (const [name, save] of [
         [
@@ -429,6 +447,11 @@ test("authentication and database-backed authorization", async (t) => {
       );
     });
   } finally {
+    for (const demoAdmin of demoAdmins)
+      await prisma.user.update({
+        where: { id: demoAdmin.id },
+        data: { isActive: demoAdmin.isActive },
+      });
     await prisma.$transaction(async (tx) => {
       await tx.userRole.deleteMany({ where: { userId: adminOriginal.id } });
       await tx.userRole.createMany({
