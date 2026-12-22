@@ -11,6 +11,7 @@ Use a single Express API and a React SPA backed by one PostgreSQL database. Keep
 | Requests | Validate submission, ownership, amount and required stages |
 | Approvals | Stored assignments, active-stage inbox and decisions |
 | Audit | Append-only events and authorized history/filter queries |
+| Admin | Database-backed overview and admin-only user/audit queries |
 
 Routes validate inputs and invoke services. Services enforce permissions and workflow rules in database transactions. The frontend never determines authorization. Read current database roles when authorizing so role changes do not leave stale token privileges.
 
@@ -27,7 +28,7 @@ Submission creates a PENDING request, its assignments and a submission audit eve
 
 APPROVED and REJECTED are terminal. No editing, resubmission or cancellation is planned. Decision, request state update and audit event commit together. Lock the request row (or use equivalent conditional concurrency control) and recheck state inside the transaction; enforce one decision per assignment. Failed operations roll back without success events.
 
-Audit snapshots contain workflow state, including status and active stage, not whole user records or credentials. Capture actor, action, server timestamp, request ID, previous state and new state. Submission has null previous state. Expose no audit update/delete routes. Plan database permissions or a trigger to reject audit updates/deletes for the application runtime role; use a separate migration owner. This provides application append-only protection, not immunity from database-owner tampering.
+Audit snapshots contain workflow state, including status and active stage, not whole user records or credentials. Capture actor, action, server timestamp, request ID, previous state and new state. Submission has null previous state. Expose no audit update/delete routes. Existing PostgreSQL triggers reject audit updates, deletes and truncates. A privileged database owner can still alter database protections.
 
 ## Implementation assumptions
 
@@ -61,7 +62,7 @@ The existing unique assignment/decision constraints remain a final safeguard. St
 
 Inbox predicates use the authenticated approver and match assignment stage to active stage. Owner list is scoped in SQL. History permits owner, assigned APPROVER or ADMIN and uses RepeatableRead for consistent state/decisions/audit. Lists use bounded UUID keyset pagination.
 
-Category is free-form meaningful text <=100 characters; request/rejection reasons <=2,000. ACCESS retains the shared amount-based workflow assumption. Optional request-submission idempotency and pending-assignment role-removal protection are now implemented. No reassignment, category catalog or admin audit-filter endpoint is added.
+Category is free-form meaningful text <=100 characters; request/rejection reasons <=2,000. ACCESS retains the shared amount-based workflow assumption. Optional request-submission idempotency and pending-assignment role-removal protection are implemented. No reassignment or category catalog is added.
 
 ## Task 04 business-rule hardening
 
@@ -70,3 +71,9 @@ Submission receipts use requester/key uniqueness, a digest of normalized validat
 Submission and decisions now acquire pg_advisory_xact_lock(73103, 1) before role/state checks, matching role replacement. Role removal checks all undecided assignments on PENDING requests, including waiting stage two, and rejects APPROVER removal with 409. This serializes relevant writes across processes and preserves last-admin checks. Decision row locks/version checks remain. The lock is intentionally coarse for this assessment; higher write throughput needs a reviewed finer-grained protocol. Future account deactivation/deletion must use the same protocol. No reassignment flow is introduced.
 
 See docs/API.md for key format/normalization and docs/database.md for receipt schema. npm run test:hardening covers both thresholds, normalized replay, conflicts, concurrent duplicates, retries and role/approval races.
+
+## Admin dashboard and QA setup
+
+The admin overview groups real request counts by status and counts active users. Admin user listing exposes active status and role sets; replacement retains the last-active-admin and pending-assignment safeguards. The audit API reads append-only request events and supports request category, acted-on stage, event-state, UTC date and inclusive date-range filters. Role changes are not request audit events because the current AuditEvent requires a request ID.
+
+Development seeding creates ten active `example.com` demo accounts with per-account bcrypt hashes and four separate legacy integration fixtures. The demo plaintext passwords are generated into an ignored local file; no plaintext demo password is committed or logged. The seed requires an explicit matching `SEED_TARGET_DATABASE` and refuses the normal database name `aegiscore`. See the README for end-to-end setup and walkthrough instructions.

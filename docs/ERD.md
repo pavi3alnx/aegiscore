@@ -1,4 +1,6 @@
-# Entity design (Task 02 schema and migrations)
+# Entity relationship and data rules
+
+The Prisma schema is `apps/api/prisma/schema.prisma`. PostgreSQL migrations are the source of truth for checks, generated request references, and append-only audit protection that Prisma cannot express directly.
 
 ```mermaid
 erDiagram
@@ -11,38 +13,38 @@ erDiagram
   users ||--o{ approval_decisions : decides
   requests ||--|{ audit_events : records
   users ||--o{ audit_events : acts
+  users ||--o{ submission_receipts : owns
+  requests ||--o{ submission_receipts : replays
 ```
 
-| Entity / table | Principal fields and constraints |
+| Entity / table | Fields and constraints |
 | --- | --- |
-| User / users | id PK, email unique, password_hash, display_name, is_active, created_at |
-| Role / roles | id PK, name unique: REQUESTER, APPROVER, ADMIN |
-| UserRole / user_roles | user_id FK, role_id FK; composite PK |
-| Request / requests | id UUID PK, reference unique (database-generated), version integer default 1, requester_id FK, type EXPENSE/ACCESS, category, reason, amount decimal(18,2), status PENDING/APPROVED/REJECTED, required_stages, active_stage nullable, submitted_at, updated_at |
-| ApprovalAssignment / approval_assignments | id PK, request_id FK, stage, approver_id FK; unique(request_id, stage), unique(request_id, approver_id) |
-| ApprovalDecision / approval_decisions | id PK, assignment_id unique FK, actor_id FK, stage, outcome APPROVED/REJECTED, rejection_reason nullable, decided_at |
-| AuditEvent / audit_events | id PK, actor_id FK, action REQUEST_SUBMITTED/STAGE_APPROVED/APPROVAL_GRANTED/APPROVAL_STAGE_ADVANCED/REQUEST_APPROVED/REQUEST_REJECTED, occurred_at, stage nullable, request_id FK, previous_state JSON nullable, new_state JSON |
+| User / `users` | UUID primary key, unique email, bcrypt `password_hash`, `display_name`, `is_active`, UTC creation timestamp |
+| Role / `roles` | UUID primary key, unique name: REQUESTER, APPROVER, ADMIN |
+| UserRole / `user_roles` | User and role foreign keys; composite primary key supports multiple roles per user |
+| Request / `requests` | UUID primary key, unique database-generated display `reference`, integer `version` default 1, requester foreign key, type EXPENSE/ACCESS, separate category and reason, positive `decimal(18,2)` amount, PENDING/APPROVED/REJECTED status, required stages, active stage, submitted and updated timestamps |
+| ApprovalAssignment / `approval_assignments` | UUID primary key, request foreign key, stage and approver foreign key; unique request/stage and request/approver pairs |
+| ApprovalDecision / `approval_decisions` | UUID primary key, unique assignment foreign key, assigned actor, stage, APPROVED/REJECTED outcome, rejection reason, UTC decision time; composite foreign key matches actor and stage to the assignment |
+| AuditEvent / `audit_events` | UUID primary key, actor and request foreign keys, action, UTC event time, nullable acted-on stage, nullable previous-state JSON, new-state JSON |
+| SubmissionReceipt / `submission_receipts` | Requester/key composite primary key, normalized-payload SHA-256 digest, request foreign key, original safe response JSON and creation timestamp |
+| RevokedToken / `revoked_tokens` | SHA-256 token digest primary key and expiry timestamp; raw bearer tokens are not stored |
 
-Supporting join and assignment tables provide multiple roles and explicit stage ownership. Use UUID identifiers for entity tables; UserRole uses a composite key of its user and role UUIDs. Map Prisma models and fields to plural snake_case tables and snake_case columns. Enum values use UPPER_SNAKE_CASE.
+## Integrity and workflow rules
 
-Plan checks for strictly positive amount (amount > 0), stage in (1,2), required_stages in (1,2), threshold/stage-count consistency and nonblank rejection reasons. Terminal requests have no active stage. Enforce assignment count, stage eligibility, actor matching assigned approver, role membership, no self approval and sequential execution transactionally; cross-table rules require service checks or deliberately designed database triggers, not ordinary CHECK constraints. Distinct stage assignees plus unique decisions prevent repeat and dual-stage approval.
+- PostgreSQL checks enforce positive amounts, valid stage values, threshold/stage-count consistency, terminal active-stage consistency, and a meaningful rejection reason.
+- Requests at or below 10,000 have one stage. Requests above 10,000 have two distinct approvers.
+- The backend automatically selects active APPROVER users. It excludes the requester, counts every undecided assignment on a PENDING request (including a waiting later stage), and breaks equal workloads by ascending stable user ID. Stage 2 is actionable only after stage 1 approval.
+- Only the assigned approver can decide an active stage. The requester cannot approve their own request. These cross-table rules are enforced in the transactional service, not by ordinary CHECK constraints.
+- `category` and `reason` are separate fields. Request `submitted_at` is server-recorded. `rejection_reason` is separate and required when the outcome is rejected.
+- Decimal amounts remain decimal strings in API JSON and use Prisma Decimal in the backend. Floating-point arithmetic is not used.
+- Foreign keys restrict deletion of referenced users, requests, assignments and history. No cascade deletes are used for business history.
 
-Index requests(requester_id, submitted_at), approval_assignments(approver_id, request_id), audit_events(request_id, occurred_at), audit_events(occurred_at), and user_roles(role_id). Consider an audit new-state status expression index after query measurement. Foreign keys should restrict deletion of referenced users/requests/assignments; no cascading deletion of history. API does not expose deletion of decisions or events.
+## Indexes, references and audit history
 
-Request `category` and `reason` are separate required fields. `submitted_at` is the server-recorded submission timestamp. Use decimal(18,2) and decimal arithmetic throughout; never calculate amounts with floating-point values. Decision `rejection_reason` is separate from the original request `reason` and is required and nonblank for rejection.
+Indexes cover requester history, approver assignment lookup, role lookup, audit request/time queries, audit event time, decision actor lookup, and submission receipt request lookup.
 
-Implementation assumption: `users.is_active` represents account eligibility. The server validates every submitted approver ID against active status and APPROVER membership, excludes the requester, and requires different approvers for stages 1 and 2. Frontend IDs are untrusted.
+Request UUID remains the internal identifier. PostgreSQL generates a unique human-readable reference such as `AEG-REQ-2026-00001` using a non-cycling sequence; rollback gaps are valid. The frontend cannot submit a trusted reference. `version` starts at 1 and the approval service compares and increments it atomically for optimistic concurrency.
 
-Audit `stage` records the stage acted on (1 or 2) for a decision and is null for submission. It is distinct from the next active stage in `new_state`. Category filters join the associated request; state filters use the event snapshot and date filters use `occurred_at`.
+Audit events capture actor, action, request, timestamp and before/after workflow snapshots. Database triggers reject UPDATE, DELETE and TRUNCATE. API audit routes are read-only. Role replacement is not stored in `audit_events` because that model requires a request reference; general administrative events would need a separate model decision and migration.
 
-Task 02 implementation details and database verification are recorded in [database.md](database.md). Decision assignment/actor/stage uses a composite foreign key, ensuring the actor and stage match the stored assignment.
-
-## Request identity and versioning corrections
-
-Request UUID remains the internal primary key. `reference` is a unique, non-null display reference generated by PostgreSQL, such as AEG-REQ-2026-00001. A global bigint sequence (never reset annually, NO CYCLE) allocates concurrency-safe suffixes; the UTC generation year supplies the prefix. Suffixes have at least five digits and grow without truncation. Rollbacks can leave gaps. The unique index is the final duplicate-value safeguard. Future services must omit reference from trusted submission input rather than accepting frontend references. Restricted runtime roles need sequence USAGE.
-
-The new additive migration backfills existing requests with references using the migration's UTC year and version 1 without changing UUIDs or submission timestamps. Seed omits both fields on creation and preserves existing fixture values on repeats. The initial migration, constraints and audit triggers are unchanged.
-
-`version` maps to PostgreSQL `version`, an integer NOT NULL DEFAULT 1. Future optimistic concurrency control can update a request only where both id and the previously read version match, incrementing version atomically in the same transaction as decision and audit writes. A zero-row update indicates a stale request. Task 02 added the field; Task 04 now increments it once per committed decision using a version precondition and row lock.
-
-Task 04 adds only AuditAction enum values and extends the audit stage CHECK through a new migration. Existing rows, references, constraints, append-only triggers and legacy STAGE_APPROVED values are retained. No workflow tables are recreated. Decision request bodies use APPROVE/REJECT, mapped to the existing persisted APPROVED/REJECTED outcomes.
+The development seed contains ten demo accounts at reserved `example.com` addresses with 2 ADMIN, 3 REQUESTER, and 5 APPROVER accounts, plus four separate legacy integration fixtures. Demo plaintext credentials exist only in the ignored local `apps/api/.demo-credentials.txt`; the database stores bcrypt hashes. See the [README setup and demo guide](../README.md#local-setup).

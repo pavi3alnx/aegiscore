@@ -1,109 +1,132 @@
-﻿# AegisCore
+# AegisCore
 
-Enterprise Approval Workflow & Audit Management System for a five-day individual software engineering assessment. Employees submit expense or access requests, assigned approvers decide each stage, and administrators inspect audit history.
+AegisCore is an approval workflow and audit management application. Requesters submit expense or access requests, the API assigns active approvers automatically, approvers make sequential decisions, and administrators manage roles and review request audit history.
 
-## Current status
+## Implemented features
 
-Task 01 reviewed. Task 02 adds the Prisma/PostgreSQL data layer, migration history, reusable client, development seed and database integration checks. Task 03 adds login, JWT verification, database-backed role authorization and administrator role management. Task 04 implements request submission, automatic least-loaded assignment, sequential decisions and requester history. Task 05 adds the React frontend foundation. Task 06 connects requester/approver workflows. Combined Tasks 07/08 add the live admin overview, user role management, filtered audit log and focused authorization/feature coverage.
+- JWT login/logout, current database-backed roles, and administrator role management.
+- Decimal-safe requests, automatic least-loaded assignment, threshold-based approval stages, idempotent submission, sequential decisions, and authorized request history.
+- Requester, approver, and administrator web workspaces using live API data.
+- Admin request overview, user role management, and append-only request audit search.
+- PostgreSQL/Prisma persistence with integrity constraints and audit immutability protections.
 
-## Proposed stack
+See [architecture](docs/architecture.md), [ERD](docs/ERD.md), [permissions](docs/permission-matrix.md), and [API contracts](docs/API.md) for details.
 
-React, Vite, TypeScript and Tailwind CSS for the web client; Node.js, Express and TypeScript for the API; PostgreSQL and Prisma for persistence; JWT authentication and bcrypt password hashing. No stack changes proposed.
+## Requirements
 
-## Repository layout
+- Node.js 22.19 or newer and npm.
+- PostgreSQL 18 was used for local verification. Other PostgreSQL versions have not been verified in this assessment.
+- Git.
 
-- `apps/web/src`: pages, shared components, feature code and client utilities.
-- `apps/api/src`: domain modules, authorization middleware and server utilities.
-- `apps/api/prisma`: future Prisma schema and migrations.
-- `tests`: future integration and security tests.
-- `docs`: [architecture](docs/architecture.md), [entities](docs/ERD.md), [permissions](docs/permission-matrix.md), [API plan](docs/API.md).
+## Local setup
 
-## Setup plan (future tasks)
+Use a dedicated development database. The seed script refuses to run against a database named `aegiscore` and requires `SEED_TARGET_DATABASE` to match the database name in `DATABASE_URL`.
 
-1. Select compatible supported Node.js/PostgreSQL and package versions; record them and a lockfile when scaffolding.
-2. Initialize web and API packages using the proposed stack.
-3. Supply local database URL and JWT configuration through ignored environment files; provide placeholders in a future `.env.example`. Never commit credentials.
-4. Define and review the Prisma schema and database constraints, then generate migrations.
-5. Implement authentication, workflow transactions, audit persistence and frontend pages; add meaningful authorization/concurrency tests.
+1. Create a new local database named `aegiscore_demo` using PostgreSQL or pgAdmin. Do not reuse the existing `aegiscore` database.
+2. From `apps/api`, install dependencies and create a local environment file:
 
-See [database setup and verification](docs/database.md) for Task 02 commands and limitations. Run the API from apps/api with npm run dev (development) or npm start (requires TypeScript runner dependencies).
+   ```powershell
+   npm ci
+   Copy-Item .env.example .env
+   ```
 
-## Planning rules
+3. Edit `apps/api/.env` locally. Set `DATABASE_URL` to `aegiscore_demo`, keep `NODE_ENV=development`, set `SEED_TARGET_DATABASE=aegiscore_demo`, and replace `SEED_PASSWORD` with a random development-only password no longer than 72 UTF-8 bytes. Set `JWT_SECRET` to at least 32 random bytes and configure `JWT_ISSUER` and `JWT_AUDIENCE`. Do not commit `.env`.
 
-Requests contain type (EXPENSE or ACCESS), separate category and reason, a strictly positive decimal amount and a server-recorded submission timestamp. Use decimal(18,2) and decimal arithmetic, never floating-point calculations. Requests up to 10,000 require one stage; larger requests require two distinct assigned approvers. Rejection requires a separate rejection reason.
+   If a database username or password contains URL-reserved characters, percent-encode that component in `DATABASE_URL`; do not encode the URL separators. Never print the URL when diagnosing configuration.
 
-The system automatically assigns active APPROVER users using the least-loaded strategy. Workload counts each undecided assignment on a PENDING request, including assignments waiting for a later stage; ties are broken by ascending stable user ID. The requester is excluded, and two-stage requests receive two distinct approvers. Only the assigned approver can decide an active stage. History includes request details, current state and stage, submission timestamp, decisions and rejection reason. Admin audit filters cover category, approval stage, request state and event date. See the design documents for filter semantics and remaining assumptions.
+4. Generate the local-only demo credentials, generate Prisma Client, apply migrations, and seed:
 
-## Authentication setup (Task 03)
+   ```powershell
+   npm run db:demo-credentials
+   npm run db:generate
+   npm run db:migrate
+   npm run db:seed
+   ```
 
-From `apps/api`, install the lockfile dependencies, generate the Prisma client and apply migrations as described in docs/database.md. Configure `.env` locally; never commit it. DATABASE_URL must point to your development database. JWT_SECRET must be a randomly generated value of at least 32 bytes (no placeholder); JWT_ISSUER and JWT_AUDIENCE are required. JWT_TTL_SECONDS defaults to 900 and must be 60-3600. PORT defaults to 3000. Use TLS outside local development.
+   The plaintext demo credentials are saved to the ignored file `apps/api/.demo-credentials.txt`. The seed stores only bcrypt hashes. Repeated seeding upserts the ten demo accounts and roles and preserves existing request fixtures.
 
-Run `npm run dev`, `npm run test:auth`, `npm run test:db`, `npm run typecheck` and `npm run format:check` from apps/api. Integration tests require NODE_ENV=development, a dedicated seeded database and SEED_PASSWORD matching the original fixture password. Auth tests temporarily change a fixture's active status and roles and restore them in finally; do not run against shared or production data.
+5. Start the API from `apps/api`:
 
-Development seed emails: admin@aegiscore.example (ADMIN + REQUESTER), requester@aegiscore.example (REQUESTER), approver-one@aegiscore.example and approver-two@aegiscore.example (APPROVER). Use the development-only SEED_PASSWORD configured when first seeding; changing that variable does not reset existing hashes. No real credentials are documented.
+   ```powershell
+   npm run dev
+   ```
 
-POST /api/v1/auth/login with email/password returns a short-lived bearer access token and safe user fields. Send Authorization: Bearer <token> to protected endpoints. Keep tokens in client memory, never URLs or logs; discard them on logout. POST /api/v1/auth/logout revokes the presented token persistently; tokens require login after expiry and have no refresh flow. Active status and roles are reloaded from PostgreSQL on each protected request. No registration endpoint exists.
+6. In a separate terminal, install and start the web app:
 
-Login is limited to 20 attempts per IP per 15 minutes using an in-memory limiter. Proxy trust is disabled; deployments behind proxies require deliberate trusted-proxy configuration and a shared limiter for multiple instances. Current `npm audit --json` checks report zero advisories in both API and web dependency trees. Database owner/runtime-role separation and TLS deployment are not verified here.
+   ```powershell
+   cd apps/web
+   npm ci
+   Copy-Item .env.example .env
+   npm run dev
+   ```
 
-## Task 03 hardening
+   The web app listens on `http://127.0.0.1:5173` and proxies `/api` to the API at `http://127.0.0.1:3000` by default. `VITE_API_BASE_URL` is public browser configuration; do not put secrets in `VITE_*` variables.
 
-Role replacement retains at least one active ADMIN. A transaction-scoped PostgreSQL advisory lock serializes API role replacements, with caller authorization rechecked inside the transaction. Removing the final active ADMIN returns 409 LAST_ACTIVE_ADMIN, including self-removal. No user-deactivation API exists; any future deactivation/delete service must acquire the same lock and enforce the same invariant. Direct database-owner writes are outside this API guard.
+## Demo accounts
 
-Authenticated POST /api/v1/auth/logout returns 204 after storing a SHA-256 token digest and original expiry in revoked_tokens. Authentication checks this persistent denylist after JWT validation, so new requests with the token receive 401 across application instances/restarts. Login assigns a random jti so separate logins yield distinct tokens even in the same second. Existing pre-hardening tokens are also revocable through their digest. Raw bearer tokens are never stored. Expired records are removed during successful logout; if no logout occurs they can remain harmlessly until a later logout. Already-authorized in-flight requests are not cancelled.
+The seed creates exactly ten active demo accounts at reserved `example.com` addresses. These are separate from four `@aegiscore.example` integration fixtures used by existing backend tests.
 
-No new environment variables or dependencies are required. npm run test:auth includes last-admin, concurrent role-removal, logout, revocation persistence and rate-limit tests; use the isolated development database described above. The process-local limiter is suitable for this single-instance local assessment. Multiple instances require shared rate-limit storage; configure only known trusted proxies before relying on forwarded client IPs, never blanket trust. No Redis was introduced.
+| Email | Role |
+| --- | --- |
+| `admin1@example.com` | ADMIN |
+| `admin2@example.com` | ADMIN |
+| `requester1@example.com` | REQUESTER |
+| `requester2@example.com` | REQUESTER |
+| `requester3@example.com` | REQUESTER |
+| `approver1@example.com` | APPROVER |
+| `approver2@example.com` | APPROVER |
+| `approver3@example.com` | APPROVER |
+| `approver4@example.com` | APPROVER |
+| `approver5@example.com` | APPROVER |
 
-## Core approval engine (Task 04)
+Each demo account has a distinct randomly generated password. Read the local ignored credential file on the same machine. The CLI prints only the file path/status, not passwords. To rotate all demo passwords intentionally, run `npm run db:demo-credentials -- --rotate` and then `npm run db:seed` against the same dedicated database. Protect the file like any other password list; do not share or commit it.
 
-POST /api/v1/requests requires REQUESTER and accepts only type, category, decimal-string amount and reason. Inside the transaction the backend automatically selects active, distinct APPROVER users, excluding the requester. Up to 10,000 requires one stage; above 10,000 requires two. Requests begin PENDING at stage 1 with version 1 and a database-generated reference.
+The four legacy integration fixtures are `admin@aegiscore.example`, `requester@aegiscore.example`, `approver-one@aegiscore.example`, and `approver-two@aegiscore.example`. Their shared development-only password is supplied as `SEED_PASSWORD`; it is not used by the ten demo accounts.
 
-APPROVER users see only their current assigned pending requests at GET /api/v1/approvals/inbox. POST /api/v1/requests/:id/decisions accepts APPROVE or REJECT and requires If-Match with the quoted version returned by submission/history. Stage 1 of two advances to stage 2; the final approval completes the request. Rejection requires a reason and terminates immediately. Every decision increments version exactly once. State, decision and audit events commit together; failures roll back.
+## Demo walkthrough
 
-GET /api/v1/requests lists the REQUESTER's own requests. GET /api/v1/requests/:id/history permits the owner, an assigned APPROVER or ADMIN and includes details, assignments, decisions/rejection reasons and audit events. No audit update/delete API exists. See docs/API.md for examples, limits and concurrency errors.
+1. Sign in as a requester using `requester1@example.com` and its local credential-file password.
+2. Submit an EXPENSE request for `2500.00`. The server chooses one active, least-loaded approver. Sign in as the returned approver and approve it.
+3. Submit an ACCESS request for `10001.00`. It receives two distinct approvers. The stage-two approver can act only after stage one is approved.
+4. Submit another request and have its assigned approver reject it with a reason. The reason is visible in authorized history.
+5. Sign in as an admin. Review live totals on Admin Dashboard, inspect the ten accounts and roles in User Management, and filter Audit Logs by category, stage, event state, or UTC date/date range.
 
-Run npm run test:workflow against a separate seeded development database; tests persist their test requests/audits because audit history is append-only. Do not run concurrently with auth fixture-mutation tests. The workflow rollback test temporarily creates and removes a test-only INSERT-failure trigger, requiring owner privileges in that isolated database. Existing npm run test:auth and npm run test:db remain unchanged and can run on their original isolated fixture database.
+Amounts at or below 10,000 require one stage; larger amounts require two distinct approvers. Workload counts every undecided assignment on a PENDING request, including later-stage assignments that are not active yet. Ties use ascending stable user ID. The requester is excluded from assignment. See [API details](docs/API.md) for idempotency, concurrency, error, and audit contracts.
 
-Assumptions: categories are meaningful free text (maximum 100 characters), since no category catalog was supplied. Request/rejection reasons are trimmed and bounded to 2,000 characters. ACCESS uses the same positive-amount workflow. Duplicate HTTP decision retries return conflict; submissions support optional requester-scoped Idempotency-Key replay. Without a key, each successful submission creates a distinct request. Existing dependency advisories, restricted-role deployment and shared rate-limiter limitations remain unresolved. No frontend or Task 05 work is included.
+## Quality checks
 
-## Task 04 business-rule hardening
-
-Categories remain trimmed free text (maximum 100 characters), with no fixed catalogue. EXPENSE and ACCESS share the Decimal threshold: <=10,000 one stage, >10,000 two distinct stages.
-
-Optional Idempotency-Key on submission prevents duplicate requests: identical normalized payloads replay the original 201 response; a different payload returns 409. Keys are requester-scoped, retained indefinitely, and must match the documented 8-128 character format. Failed submissions do not reserve keys. See docs/API.md for the contract.
-
-Removing APPROVER returns 409 PENDING_APPROVAL_ASSIGNMENTS while any undecided assignment belongs to a PENDING request, including waiting stage two. Submission, decisions and role changes share a database transaction lock to prevent races; last-admin protection remains.
-
-Run npm run test:hardening alongside the existing suites on isolated seeded databases. Migration 20261222040000_submission_idempotency adds durable receipts. No new dependency or environment variable was added by that backend task. Receipt storage grows until a future explicit retention policy; the coarse lock limits write throughput.
-
-## Frontend foundation (Task 05)
-
-The eight original Stitch designs are preserved unchanged in docs/ui-reference as visual references, not executable production pages. React recreates the slate sidebar, soft blue accents, white cards and workspace layout. Unsupported certification, notifications, remember-device and password-reset claims/actions are omitted. No fictional users, request records or statistics are presented as live data.
-
-Requires Node.js 22.19+ (verified with 22.19). In apps/web:
+From `apps/api`:
 
 ```powershell
-npm ci
-Copy-Item .env.example .env
-npm run dev
+npm run db:validate
 npm run typecheck
-npm run build
-npm run test
+npm run test:auth
+npm run test:db
+npm run test:workflow
+npm run test:hardening
+npm run demo:verify
 npm run format:check
 ```
 
-The development server binds to http://127.0.0.1:5173. Start the existing API separately following the backend instructions. VITE_API_BASE_URL defaults to /api/v1; it is public configuration, never a secret. API_PROXY_TARGET defaults to http://127.0.0.1:3000 and configures only Vite's development proxy. No backend/CORS changes were made. Production hosting must serve the SPA with history fallback and reverse-proxy /api to the backend under the same origin; the Vite development proxy does not run in production. npm run preview serves the built UI only and needs an external API proxy for authentication. No lint script is currently configured.
+From `apps/web`:
 
-Authentication calls the actual POST /auth/login, GET /users/me and POST /auth/logout contracts. The backend returns a bearer JWT in JSON and does not support HttpOnly-cookie authentication. Tokens stay in module memory only, never localStorage/sessionStorage, cookies or URLs. Refresh/closing the page loses the session and requires login again. Successful logout revokes the token before clearing memory; a network/server failure displays retry feedback without claiming revocation. A protected-request 401 clears the session, and expiry triggers a sign-in prompt. Use HTTPS in deployment and treat XSS prevention as essential even with memory-only tokens. No refresh flow or cookie contract is invented.
+```powershell
+npm run typecheck
+npm test
+npm run build
+npm run format:check
+```
 
-Use the existing development seed accounts: requester@aegiscore.example (REQUESTER), approver-one@aegiscore.example or approver-two@aegiscore.example (APPROVER), and admin@aegiscore.example (ADMIN + REQUESTER). Enter the development-only SEED_PASSWORD used when seeding that database. No credentials are prefilled or embedded. Role priority for the initial redirect is ADMIN, then APPROVER, then REQUESTER; multi-role users can navigate all granted workspaces. Users without assigned roles can access their profile. API roles remain authoritative; route guards and hidden sidebar links are only UI controls.
+Backend integration tests need an isolated seeded database. Set `DATABASE_URL` and `SEED_TARGET_DATABASE` to that same database and provide a development-only `SEED_PASSWORD`. Authentication tests mutate fixture roles/status temporarily and restore them; never run them against shared or production data. `demo:verify` exercises each generated demo credential through the real login endpoint and reports only a count.
 
-Frontend structure: components/ui holds shared controls and feedback states; components/layout holds the responsive shell; features/auth manages in-memory login sessions; features/requests implements requester and approver workflows; services centralizes typed API requests; routes defines permissions and guards. Task 06 connects My Requests and Approval Inbox to the authenticated API, adds request submission and authorized request history, and supports confirmed approval and rejection. Amounts remain decimal strings; <=10,000 uses one approval stage and >10,000 uses two distinct approvers. The server assigns eligible approvers and remains authoritative.
+## Security and known limitations
 
-Tests use explicit mocked API fixtures under Vitest/Testing Library for login, route permissions, request form validation, thresholds, idempotent retry, history, decision confirmations, version headers and decision errors. Backend workflow tests also cover eligible-approver selection, authorization and pagination. Tests do not prove browser layout fidelity; real-device and screen-reader testing remain outstanding.
+- The API, not frontend route guards, enforces roles and assigned-approver checks. Tokens stay in browser memory and logout revokes the presented token.
+- Audit events are append-only and tied to requests. Role replacements are protected but are not request audit events because the current event model requires a request reference.
+- No user deactivation, reassignment, refresh-token, registration, password-reset, or category-catalog feature is implemented.
+- Login rate limiting is process-local; multi-instance deployments need shared storage. Production TLS, runtime-role privilege separation, and deployment proxy configuration need separate verification.
+- The browser UI was tested with unit/integration-style DOM tests, not a full real-device or screen-reader review.
 
-## Admin dashboard and security (Tasks 07/08)
+## AI assistance
 
-Admins can view database-backed request totals by status and active-user count, review users with their active state and roles, and replace role sets through the existing protected API. User pagination and the server's pending-assignment and last-active-admin guards remain in effect. The audit page queries append-only request events with category, acted-on approval stage, event-state and UTC date/date-range filters. Only ADMIN can call the admin overview, user-management and audit APIs; frontend route guards are additional navigation controls, not the security boundary.
-
-No audit schema migration was added. Existing audit rows require a request reference, so successful role replacements are not represented in request audit history; a general administrative event model would need a separate design. Role changes still preserve transactional authorization, pending-assignment and last-active-admin protections. Admin overview and audit workflows have focused frontend tests; backend authorization and audit-filter checks are part of the authentication integration suite. Run `npm run test:auth` in `apps/api` against a dedicated seeded test database, and `npm run test` in `apps/web` for the frontend workflows.
+AI tools assisted with implementation drafts, documentation, test additions, and code review during this assessment. Changes were reviewed and relevant commands were run; this statement does not imply that every deployment condition or browser environment was verified. No production database or real user credentials were used for this task.

@@ -1,9 +1,13 @@
-﻿## Task 06 requester and approver workflows
+# AegisCore web application
 
-The web client now uses the existing authenticated API for My Requests and Approval Inbox. Both lists show server data with cursor pagination, loading, empty, retry and refresh states. Request details include the returned request, assignments, decisions, rejection reasons and audit timeline; backend access rules determine who can read the history.
+The Vite and React client provides requester, approver, and administrator workflows over the authenticated API. Requesters can submit requests and review their history, approvers can process assigned stages, and administrators can review overview and audit data and manage roles. API authorization remains authoritative.
 
-Requesters can submit EXPENSE or ACCESS requests with separate category and reason fields and decimal-string positive amounts. Amounts up to and including 10,000 require one approver; amounts above 10,000 require two distinct approvers. The form sends only request-owned inputs. The server automatically selects active APPROVER users, excludes the requester and uses least-loaded selection with stable user ID tie-breaking. Workload includes each undecided assignment on a PENDING request, including waiting later stages. An Idempotency-Key is reused for retrying an unchanged submission during the current page session; reloading the page loses that in-memory key.
+## Local development
 
-Approvers can act only when the authenticated user is the current assigned approver. Approval and rejection require confirmation; rejection also requires a meaningful reason. Decisions send the history version in If-Match, then reload the history after server success. Stale or denied decisions remain errors and are not presented as successful.
+1. Start the API using the setup in the repository root [README](../../README.md).
+2. From `apps/web`, install the workspace dependencies if needed and run `npm run dev`.
+3. Sign in with an account from the ignored local `apps/api/.demo-credentials.txt` file after seeding the dedicated demo database. The API origin is configured through the existing Vite environment setup.
 
-Run web checks from apps/web: `npm run typecheck`, `npm test`, `npm run build`, and `npm run format:check`. Run API checks from apps/api against an isolated development database: `npm run typecheck`, `npm run test:workflow`, `npm run test:hardening`, `npm run test:auth`, `npm run test:db`, and `npm run format:check`. Migration status is checked with `npx prisma migrate status`. Task 07 admin dashboards, audit filtering and user-management integration are not included.
+The New Request form accepts request type, category, amount, and reason. It shows the approval stage count based on the decimal amount. Approvers are assigned automatically by the API using its least-loaded rule; requester-facing approver selection is not part of the workflow.
+
+Run the web checks from this directory with `npm run typecheck`, `npm test`, `npm run build`, and `npm run format:check`.
