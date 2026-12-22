@@ -12,6 +12,7 @@ export async function decideRequest(
   const requestId = identifier(id);
   const command = decision(input, match);
   return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(73103, 1)`;
     // Lock before reading state. Parameterized UUID input; no interpolated SQL text.
     await tx.$queryRaw`SELECT id FROM requests WHERE id = ${requestId}::uuid FOR UPDATE`;
     await activeRole(tx, actorId, "APPROVER");
