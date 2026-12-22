@@ -19,12 +19,6 @@ export async function submitRequest(
   const payloadHash = createHash("sha256")
     .update(JSON.stringify({ ...data, amount: data.amount.toFixed(2) }))
     .digest("hex");
-  if (data.assignments.some((a) => a.approverId === actorId))
-    throw new ApiError(
-      400,
-      "INVALID_APPROVER",
-      "Requester cannot be assigned as approver",
-    );
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(73103, 1)`;
     await activeRole(tx, actorId, "REQUESTER");
@@ -43,24 +37,43 @@ export async function submitRequest(
         return { request, version: Number(request.version) };
       }
     }
-    for (const a of data.assignments) {
-      if (
-        !(await tx.user.findFirst({
-          where: {
-            id: a.approverId,
-            isActive: true,
-            roles: { some: { role: { name: "APPROVER" } } },
+    const eligible = await tx.user.findMany({
+      where: {
+        isActive: true,
+        id: { not: actorId },
+        roles: { some: { role: { name: "APPROVER" } } },
+      },
+      orderBy: { id: "asc" },
+      select: {
+        id: true,
+        _count: {
+          select: {
+            assignments: {
+              where: { decision: null, request: { status: "PENDING" } },
+            },
           },
-          select: { id: true },
-        }))
-      )
-        throw new ApiError(
-          400,
-          "INVALID_APPROVER",
-          "Selected approvers must be active APPROVER users",
-        );
-    }
-    const { assignments, ...fields } = data;
+        },
+      },
+    });
+    const byLoadThenId = (
+      a: (typeof eligible)[number],
+      b: (typeof eligible)[number],
+    ) =>
+      a._count.assignments - b._count.assignments || a.id.localeCompare(b.id);
+    const ranked = [...eligible].sort(byLoadThenId);
+    if (ranked.length < data.requiredStages)
+      throw new ApiError(
+        409,
+        "INSUFFICIENT_APPROVERS",
+        `At least ${data.requiredStages} active eligible approver${data.requiredStages === 1 ? "" : "s"} required; found ${ranked.length}`,
+      );
+    const assignments = ranked
+      .slice(0, data.requiredStages)
+      .map((approver, index) => ({
+        stage: index + 1,
+        approverId: approver.id,
+      }));
+    const { ...fields } = data;
     const request = await tx.request.create({
       data: {
         ...fields,
