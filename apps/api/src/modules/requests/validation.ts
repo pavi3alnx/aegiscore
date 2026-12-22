@@ -34,6 +34,10 @@ export function text(value: unknown, name: string, max: number): string {
     invalid(`${name} must contain meaningful text (maximum ${max} characters)`);
   return value.trim();
 }
+// One Decimal threshold for EXPENSE and ACCESS; no type-specific monetary policy.
+export function requiredApprovalStages(amount: Prisma.Decimal): 1 | 2 {
+  return amount.greaterThan("10000") ? 2 : 1;
+}
 export function submission(value: unknown) {
   const body = object(value, [
     "type",
@@ -55,7 +59,7 @@ export function submission(value: unknown) {
     );
   const amount = new Prisma.Decimal(body.amount);
   if (!amount.greaterThan(0)) invalid("amount must be positive");
-  const requiredStages = amount.greaterThan("10000") ? 2 : 1;
+  const requiredStages = requiredApprovalStages(amount);
   if (
     !Array.isArray(body.assignments) ||
     body.assignments.length !== requiredStages
