@@ -6,7 +6,11 @@ import type { AuthConfig } from "./lib/config.js";
 import { ApiError, errorHandler } from "./lib/errors.js";
 import { createAuth } from "./modules/auth/auth.js";
 import { userRoutes } from "./modules/users/users.js";
-import { requestRoutes, approvalRoutes } from "./modules/requests/routes.js";
+import {
+  requestRoutes,
+  approvalRoutes,
+  approverRoutes,
+} from "./modules/requests/routes.js";
 export function createApp(db: PrismaClient, config: AuthConfig) {
   const app = express();
   app.disable("x-powered-by");
@@ -33,6 +37,7 @@ export function createApp(db: PrismaClient, config: AuthConfig) {
     res.json({ user: req.identity });
   });
   app.use("/api/v1/users", auth.authenticate, userRoutes(db));
+  app.use("/api/v1/approvers", auth.authenticate, approverRoutes(db));
   app.use("/api/v1/requests", auth.authenticate, requestRoutes(db));
   app.use("/api/v1/approvals", auth.authenticate, approvalRoutes(db));
   app.use(() => {

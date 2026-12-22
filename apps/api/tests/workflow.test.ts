@@ -74,6 +74,54 @@ test("request workflow, isolation and concurrency", async (t) => {
   });
   try {
     await t.test(
+      "eligible approver lookup enforces active roles, safe fields and pagination",
+      async () => {
+        await request(app).get("/api/v1/approvers").expect(401);
+        await request(app)
+          .get("/api/v1/approvers")
+          .auth(token(one.id), { type: "bearer" })
+          .expect(403);
+        const page = await request(app)
+          .get("/api/v1/approvers?limit=1")
+          .auth(token(owner.id), { type: "bearer" })
+          .expect(200);
+        assert.equal(page.body.approvers.length, 1);
+        assert(page.body.nextCursor);
+        assert(!JSON.stringify(page.body).includes("password"));
+        assert.notEqual(page.body.approvers[0].id, owner.id);
+        const next = await request(app)
+          .get(`/api/v1/approvers?limit=1&cursor=${page.body.nextCursor}`)
+          .auth(token(owner.id), { type: "bearer" })
+          .expect(200);
+        assert.notEqual(next.body.approvers[0].id, page.body.approvers[0].id);
+        await prisma.user.update({
+          where: { id: two.id },
+          data: { isActive: false },
+        });
+        try {
+          const eligible = await request(app)
+            .get("/api/v1/approvers?limit=100")
+            .auth(token(owner.id), { type: "bearer" })
+            .expect(200);
+          assert(
+            !eligible.body.approvers.some(
+              (u: { id: string }) => u.id === two.id,
+            ),
+          );
+          assert(
+            !eligible.body.approvers.some(
+              (u: { id: string }) => u.id === admin.id,
+            ),
+          );
+        } finally {
+          await prisma.user.update({
+            where: { id: two.id },
+            data: { isActive: two.isActive },
+          });
+        }
+      },
+    );
+    await t.test(
       "submission validation and authorization create no misleading audit events",
       async () => {
         const before = await prisma.auditEvent.count();
