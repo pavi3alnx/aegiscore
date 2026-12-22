@@ -1,6 +1,6 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import { randomBytes } from "node:crypto";
+import { createHash, randomUUID, randomBytes } from "node:crypto";
 import type { RequestHandler } from "express";
 import type { PrismaClient, RoleName } from "../../generated/prisma/client.js";
 import type { AuthConfig } from "../../lib/config.js";
@@ -22,6 +22,7 @@ declare global {
   namespace Express {
     interface Request {
       identity?: Identity;
+      token?: { hash: string; expiresAt: Date };
     }
   }
 }
@@ -56,6 +57,7 @@ export function createAuth(db: PrismaClient, config: AuthConfig) {
     );
     if (!user || !matches || !user.isActive) throw invalid();
     const accessToken = jwt.sign({}, config.secret, {
+      jwtid: randomUUID(),
       algorithm: "HS256",
       subject: user.id,
       issuer: config.issuer,
@@ -84,6 +86,7 @@ export function createAuth(db: PrismaClient, config: AuthConfig) {
         "A valid bearer token is required",
       );
     let subject: string;
+    let expiresAt: Date;
     try {
       const payload = jwt.verify(match[1], config.secret, {
         algorithms: ["HS256"],
@@ -102,6 +105,7 @@ export function createAuth(db: PrismaClient, config: AuthConfig) {
       )
         throw new Error("Invalid claims");
       subject = payload.sub;
+      expiresAt = new Date(payload.exp * 1000);
     } catch {
       throw new ApiError(
         401,
@@ -109,6 +113,14 @@ export function createAuth(db: PrismaClient, config: AuthConfig) {
         "A valid bearer token is required",
       );
     }
+    const hash = createHash("sha256").update(match[1]).digest("hex");
+    if (await db.revokedToken.findUnique({ where: { tokenHash: hash } }))
+      throw new ApiError(
+        401,
+        "UNAUTHENTICATED",
+        "A valid bearer token is required",
+      );
+    req.token = { hash, expiresAt };
     const user = await db.user.findUnique({
       where: { id: subject },
       select: identitySelect,
@@ -128,5 +140,18 @@ export function createAuth(db: PrismaClient, config: AuthConfig) {
     res.set("Cache-Control", "no-store");
     next();
   };
-  return { login, authenticate };
+  const logout: RequestHandler = async (req, res) => {
+    await db.$transaction(async (tx) => {
+      await tx.revokedToken.deleteMany({
+        where: { expiresAt: { lte: new Date() } },
+      });
+      await tx.revokedToken.upsert({
+        where: { tokenHash: req.token!.hash },
+        update: {},
+        create: { tokenHash: req.token!.hash, expiresAt: req.token!.expiresAt },
+      });
+    });
+    res.status(204).end();
+  };
+  return { login, authenticate, logout };
 }

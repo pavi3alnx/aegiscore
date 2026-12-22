@@ -27,6 +27,7 @@ export function createApp(db: PrismaClient, config: AuthConfig) {
     }),
     auth.login,
   );
+  app.post("/api/v1/auth/logout", auth.authenticate, auth.logout);
   app.get("/api/v1/users/me", auth.authenticate, (req, res) => {
     res.json({ user: req.identity });
   });
