@@ -1,0 +1,143 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RoleName {
+  REQUESTER
+  APPROVER
+  ADMIN
+}
+
+enum RequestType {
+  EXPENSE
+  ACCESS
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DecisionOutcome {
+  APPROVED
+  REJECTED
+}
+
+enum AuditAction {
+  REQUEST_SUBMITTED
+  STAGE_APPROVED
+  REQUEST_REJECTED
+}
+
+model User {
+  id           String               @id @default(uuid()) @db.Uuid
+  email        String               @unique
+  passwordHash String               @map("password_hash")
+  displayName  String               @map("display_name")
+  isActive     Boolean              @default(true) @map("is_active")
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  roles        UserRole[]
+  requests     Request[]
+  assignments  ApprovalAssignment[]
+  decisions    ApprovalDecision[]
+  auditEvents  AuditEvent[]
+
+  @@map("users")
+}
+
+model Role {
+  id    String     @id @default(uuid()) @db.Uuid
+  name  RoleName   @unique
+  users UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  userId String @map("user_id") @db.Uuid
+  roleId String @map("role_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model Request {
+  version        Int                  @default(1) @map("version")
+  reference      String               @unique @default(dbgenerated("next_request_reference()")) @map("reference")
+  id             String               @id @default(uuid()) @db.Uuid
+  requesterId    String               @map("requester_id") @db.Uuid
+  type           RequestType
+  category       String
+  reason         String
+  amount         Decimal              @db.Decimal(18, 2)
+  status         RequestStatus        @default(PENDING)
+  requiredStages Int                  @map("required_stages")
+  activeStage    Int?                 @map("active_stage")
+  submittedAt    DateTime             @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  requester      User                 @relation(fields: [requesterId], references: [id], onDelete: Restrict)
+  assignments    ApprovalAssignment[]
+  auditEvents    AuditEvent[]
+
+  @@index([requesterId, submittedAt])
+  @@map("requests")
+}
+
+model ApprovalAssignment {
+  id         String            @id @default(uuid()) @db.Uuid
+  requestId  String            @map("request_id") @db.Uuid
+  stage      Int
+  approverId String            @map("approver_id") @db.Uuid
+  request    Request           @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  approver   User              @relation(fields: [approverId], references: [id], onDelete: Restrict)
+  decision   ApprovalDecision?
+
+  @@unique([requestId, stage])
+  @@unique([requestId, approverId])
+  @@unique([id, approverId, stage])
+  @@index([approverId, requestId])
+  @@map("approval_assignments")
+}
+
+model ApprovalDecision {
+  id              String             @id @default(uuid()) @db.Uuid
+  assignmentId    String             @unique @map("assignment_id") @db.Uuid
+  actorId         String             @map("actor_id") @db.Uuid
+  stage           Int
+  outcome         DecisionOutcome
+  rejectionReason String?            @map("rejection_reason")
+  decidedAt       DateTime           @default(now()) @map("decided_at") @db.Timestamptz(3)
+  assignment      ApprovalAssignment @relation(fields: [assignmentId, actorId, stage], references: [id, approverId, stage], onDelete: Restrict)
+  actor           User               @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([assignmentId, actorId, stage])
+  @@index([actorId])
+  @@map("approval_decisions")
+}
+
+model AuditEvent {
+  id            String      @id @default(uuid()) @db.Uuid
+  actorId       String      @map("actor_id") @db.Uuid
+  action        AuditAction
+  requestId     String      @map("request_id") @db.Uuid
+  occurredAt    DateTime    @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  stage         Int?
+  previousState Json?       @map("previous_state")
+  newState      Json        @map("new_state")
+  actor         User        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  request       Request     @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@index([requestId, occurredAt])
+  @@index([occurredAt])
+  @@index([actorId])
+  @@map("audit_events")
+}

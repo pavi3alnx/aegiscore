@@ -4,7 +4,7 @@ Enterprise Approval Workflow & Audit Management System for a five-day individual
 
 ## Current status
 
-Task 01 complete: planning documents and empty source directories only. No runnable application, dependencies, authentication, schema, migrations, or business logic exist yet.
+Task 01 reviewed. Task 02 adds the Prisma/PostgreSQL data layer, initial migration, reusable client, development seed and database integration checks. Authentication, API endpoints, approval services and frontend features are not implemented.
 
 ## Proposed stack
 
@@ -26,7 +26,7 @@ React, Vite, TypeScript and Tailwind CSS for the web client; Node.js, Express an
 4. Define and review the Prisma schema and database constraints, then generate migrations.
 5. Implement authentication, workflow transactions, audit persistence and frontend pages; add meaningful authorization/concurrency tests.
 
-There are no install, migration, test or start commands yet. This foundation requires no dependencies. Stop at Task 01 for review.
+See [database setup and verification](docs/database.md) for Task 02 commands and limitations. No application start command exists yet.
 
 ## Planning rules
 
