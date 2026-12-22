@@ -74,7 +74,7 @@ Optional Idempotency-Key on submission prevents duplicate requests: identical no
 
 Removing APPROVER returns 409 PENDING_APPROVAL_ASSIGNMENTS while any undecided assignment belongs to a PENDING request, including waiting stage two. Submission, decisions and role changes share a database transaction lock to prevent races; last-admin protection remains.
 
-Run npm run test:hardening alongside the existing suites on isolated seeded databases. Migration 20261222040000_submission_idempotency adds durable receipts. No new dependency or environment variable. Receipt storage grows until a future explicit retention policy; the coarse lock limits write throughput. No Task 05 work.
+Run npm run test:hardening alongside the existing suites on isolated seeded databases. Migration 20261222040000_submission_idempotency adds durable receipts. No new dependency or environment variable was added by that backend task. Receipt storage grows until a future explicit retention policy; the coarse lock limits write throughput.
 
 ## Frontend foundation (Task 05)
 
