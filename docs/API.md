@@ -1,8 +1,8 @@
 ﻿# API plan
 
-All paths use `/api/v1`. JSON request/response bodies; authenticated routes use a verified bearer JWT. Validate IDs, enum values, strings and pagination. Decimal amounts travel as strings, must be strictly positive, and use decimal(18,2) precision and decimal arithmetic without floating-point calculations. Task 03 authentication/user endpoints and Task 04 request/inbox/decision/history endpoints are implemented. GET /audit remains planned.
+All paths use `/api/v1`. JSON request/response bodies; authenticated routes use a verified bearer JWT. Validate IDs, enum values, strings and pagination. Decimal amounts travel as strings, must be strictly positive, and use decimal(18,2) precision and decimal arithmetic without floating-point calculations. Authentication, user/role, request/workflow, admin overview and admin audit endpoints are implemented.
 
-| Method and path | Authorization | Proposed behavior |
+| Method and path | Authorization | Behavior |
 | --- | --- | --- |
 | POST /auth/login | Public | Verify credentials and return token; generic invalid-credential response |
 | GET /users/me | Authenticated | Current identity and roles |
@@ -11,17 +11,20 @@ All paths use `/api/v1`. JSON request/response bodies; authenticated routes use 
 | GET /approvals/inbox | APPROVER | Paginated own assigned, PENDING, active-stage requests |
 | POST /requests/:id/decisions | APPROVER plus assignment | Submit decision APPROVE/REJECT and rejectionReason for rejection; If-Match version required; stage inferred from active assignment; 201 with decision and resulting request state |
 | GET /requests/:id/history | Owner, assigned APPROVER or ADMIN | Request details, current status/activeStage, submittedAt, decisions (including rejectionReason), and ordered audit events |
-| GET /audit?category=&stage=&state=&date= | ADMIN | Paginated events filtered by request category, decision stage, new-state status and event date |
-| GET /users | ADMIN | Paginated user summaries and roles |
+| GET /admin/overview | ADMIN | Real request totals by status and active-user count |
+| GET /audit?category=&stage=&state=&date= | ADMIN | Paginated events filtered by request category, decision stage, new-state status and event date; `from` and `to` can specify an inclusive date range |
+| GET /users | ADMIN | Paginated user summaries, roles and active status |
 | PUT /users/:id/roles | ADMIN | Replace role set with validated role names |
 
 Additional auth, user and approver endpoints support the required UI; user provisioning remains undecided. No public registration or password-reset scope is assumed.
 
-Audit `state` accepts PENDING, APPROVED or REJECTED and refers to the snapshot after the event. Proposed `date` is YYYY-MM-DD in UTC, implemented as a half-open day interval; timezone needs confirmation. Lists use bounded `limit` (default 20, maximum 100) and opaque cursor, ordered by timestamp and ID for stable pagination.
+Audit `state` accepts PENDING, APPROVED or REJECTED and refers to the event's `newState.status` snapshot. `category` matches the associated request category. `stage` accepts 1 or 2 and matches the stage acted on in the event; submission events have a null stage. `date` is YYYY-MM-DD UTC. Alternatively, supply both `from` and `to` as YYYY-MM-DD; both UTC calendar dates are included. `date` cannot be combined with `from` or `to`, and reversed or incomplete ranges are invalid. Filters combine with AND. Audit results order by event timestamp and ID descending, with `limit` defaulting to 20 and capped at 100; `cursor` is the last event UUID.
 
 Use 400 for invalid input, 401 for absent/invalid authentication, 403 for denied roles/actions, 404 for missing or hidden resources, and 409 for an already-decided stage or incompatible workflow state. Return consistent errors `{error: {code, message}}`; no stack traces or credentials. Choose 404 for request reads by unrelated users to avoid exposing existence. Failed requests must not write success audit events.
 
-Submission and decision responses are sent only after the complete database transaction commits. Audit and decision update/delete endpoints are deliberately absent. Role changes should gain a separate administrative audit event design if that scope is approved; required request audit events always include request ID.
+Submission and decision responses are sent only after the complete database transaction commits. Audit and decision update/delete endpoints are deliberately absent. Existing role replacement is not represented in request audit events: the current AuditEvent model requires a request reference, so role-change audit history would need a separately reviewed event model and migration. No such migration is introduced here.
+
+`GET /admin/overview` returns `{totalRequests, pendingRequests, approvedRequests, rejectedRequests, activeUsers, byStatus}`. Values are database counts; no dashboard statistics are synthesized in the client. `GET /users` returns `isActive` with each safe user summary. Only ADMIN can access the overview, audit, user list and role replacement endpoints; API authorization is independent of frontend route guards.
 
 Submission fields `category` and `reason` are separate and required. The server records `submittedAt` (database `submitted_at`); clients do not supply the authoritative timestamp.
 
