@@ -61,3 +61,11 @@ The development cluster uses loopback trust authentication and an owner account 
 A fresh npm audit during review completed and reported 14 vulnerabilities (13 high, 1 moderate). No security-clean claim is made and no dependency upgrade was attempted during this scoped review.
 
 Self-review verification reran validation, generation, migration deployment, seed twice, TypeScript checks and expanded database tests against the preserved database. Tests include 12 concurrent reference allocations and direct PostgreSQL default/nullability inspection. Both migrations, seed and the same tests also passed on a separate empty database named aegiscore_review_20261222; no database was reset or deleted. The initial migration checksum still matches the applied database record. A clean npm ci, year-boundary/exhaustion behavior, restricted-role access and large-table migration performance were not tested.
+
+## Task 04 workflow migration and verification
+
+Historical Task 02 notes above describe the state at that review. Task 04 implements the previously deferred workflow checks, reference/version input allowlists and atomic compare/increment of version. Migration 20261222030000_workflow_audit adds APPROVAL_GRANTED, APPROVAL_STAGE_ADVANCED and REQUEST_APPROVED, keeping STAGE_APPROVED for existing data. It replaces only the event-stage CHECK to recognize the new values; UPDATE/DELETE/TRUNCATE audit protection is untouched.
+
+All four migrations deployed successfully from empty into a separate aegiscore_workflow_20261222 local database, then seed ran. The new migration also deployed to the existing isolated fixture database. Workflow tests use their own database and preserve append-only events; baseline auth/database tests use the original fixture database, sequentially. The rollback test installs a temporary audit INSERT-failure trigger and removes it in finally; it requires owner permissions and must never run on shared data.
+
+Use npm run test:workflow for threshold, validation, assignment, ownership, sequential approval/rejection, audit rollback and independent-client concurrency coverage. Prior migrations and existing auth/database tests are not changed. No new package dependency or environment variable is required. Production restricted-role permissions, external deployment and the existing dependency advisories remain unverified/unresolved.
