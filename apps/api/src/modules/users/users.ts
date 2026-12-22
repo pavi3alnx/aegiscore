@@ -27,6 +27,7 @@ export function userRoutes(db: PrismaClient) {
         id: true,
         email: true,
         displayName: true,
+        isActive: true,
         roles: { select: { role: { select: { name: true } } } },
       },
     });
