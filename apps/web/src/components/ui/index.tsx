@@ -203,11 +203,13 @@ export function DataTable<T>({
 }
 export function Dialog({
   open,
+  dismissible = true,
   onClose,
   title,
   children,
 }: {
   open: boolean;
+  dismissible?: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
@@ -220,9 +222,12 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      onCancel={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (dismissible) onClose();
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (dismissible && e.target === e.currentTarget) onClose();
       }}
       aria-labelledby="dialog-title"
       className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-xl border border-line p-6 text-ink shadow-xl backdrop:bg-sidebar/50"
@@ -231,7 +236,11 @@ export function Dialog({
         <h2 id="dialog-title" className="text-lg font-semibold">
           {title}
         </h2>
-        <button aria-label="Close dialog" onClick={onClose}>
+        <button
+          disabled={!dismissible}
+          aria-label="Close dialog"
+          onClick={onClose}
+        >
           <X size={20} />
         </button>
       </div>
