@@ -75,3 +75,9 @@ Errors use the existing `{error:{code,message}}` envelope: 400 INVALID_INPUT/INV
 Audit lifecycle: one REQUEST_SUBMITTED event; each approval emits APPROVAL_GRANTED and either APPROVAL_STAGE_ADVANCED or REQUEST_APPROVED; rejection emits REQUEST_REJECTED. Each event has actor/request/time/stage and previous/new workflow snapshots including version. Submission has null previous state and null event stage. The two approval events describe the same committed before/after transition and share decision timestamp/stage; they do not increment version twice. Legacy STAGE_APPROVED events remain readable. No public audit mutation routes exist.
 
 Run npm run test:workflow, npm run test:auth, npm run test:db, npm run typecheck and npm run format:check. Workflow tests require a dedicated database with development fixtures and persist append-only test audit history; run fixture-mutation suites sequentially.
+
+Example response fields after the first approval of a two-stage request (excerpt; the full response also contains request details, assignments and decision metadata):
+
+```json
+{"request":{"reference":"AEG-REQ-2026-00001","status":"PENDING","activeStage":2,"requiredStages":2,"version":2},"decision":{"outcome":"APPROVED","stage":1,"rejectionReason":null}}
+```
