@@ -25,6 +25,10 @@ test("authentication and database-backed authorization", async (t) => {
     where: { email: "requester@aegiscore.example" },
     include: { roles: true },
   });
+  const adminOriginal = await prisma.user.findUniqueOrThrow({
+    where: { email: "admin@aegiscore.example" },
+    include: { roles: true },
+  });
   const approver = await prisma.user.findUniqueOrThrow({
     where: { email: "approver-one@aegiscore.example" },
   });
@@ -198,6 +202,155 @@ test("authentication and database-backed authorization", async (t) => {
         .auth(requesterToken, { type: "bearer" })
         .expect(401);
     });
+    await t.test(
+      "last admin self-removal is rejected and role updates preserving admin succeed",
+      async () => {
+        await request(app)
+          .put(`/api/v1/users/${adminOriginal.id}/roles`)
+          .auth(adminToken, { type: "bearer" })
+          .send({ roles: ["REQUESTER"] })
+          .expect(409)
+          .expect((res) =>
+            assert.equal(res.body.error.code, "LAST_ACTIVE_ADMIN"),
+          );
+        await request(app)
+          .put(`/api/v1/users/${adminOriginal.id}/roles`)
+          .auth(adminToken, { type: "bearer" })
+          .send({ roles: ["ADMIN", "REQUESTER"] })
+          .expect(200);
+      },
+    );
+    await t.test(
+      "another admin can remove a role and concurrent removals preserve one admin",
+      async () => {
+        await prisma.user.update({
+          where: { id: original.id },
+          data: { isActive: true },
+        });
+        await request(app)
+          .put(`/api/v1/users/${original.id}/roles`)
+          .auth(adminToken, { type: "bearer" })
+          .send({ roles: ["ADMIN"] })
+          .expect(200);
+        const other = await request(app)
+          .post("/api/v1/auth/login")
+          .send({ email: original.email, password })
+          .expect(200);
+        await request(app)
+          .put(`/api/v1/users/${adminOriginal.id}/roles`)
+          .auth(other.body.accessToken, { type: "bearer" })
+          .send({ roles: ["REQUESTER"] })
+          .expect(200);
+        await request(app)
+          .put(`/api/v1/users/${original.id}/roles`)
+          .auth(other.body.accessToken, { type: "bearer" })
+          .send({ roles: [] })
+          .expect(409);
+        await request(app)
+          .put(`/api/v1/users/${adminOriginal.id}/roles`)
+          .auth(other.body.accessToken, { type: "bearer" })
+          .send({ roles: ["ADMIN", "REQUESTER"] })
+          .expect(200);
+        const results = await Promise.all([
+          request(app)
+            .put(`/api/v1/users/${adminOriginal.id}/roles`)
+            .auth(adminToken, { type: "bearer" })
+            .send({ roles: ["REQUESTER"] }),
+          request(app)
+            .put(`/api/v1/users/${original.id}/roles`)
+            .auth(other.body.accessToken, { type: "bearer" })
+            .send({ roles: ["REQUESTER"] }),
+        ]);
+        assert.equal(results.filter((r) => r.status === 200).length, 1);
+        assert(results.every((r) => [200, 403, 409].includes(r.status)));
+        assert.equal(
+          await prisma.user.count({
+            where: {
+              isActive: true,
+              roles: { some: { role: { name: "ADMIN" } } },
+            },
+          }),
+          1,
+        );
+      },
+    );
+    await t.test(
+      "logout revokes only the presented token and cleans expired records",
+      async () => {
+        const first = await request(app)
+          .post("/api/v1/auth/login")
+          .send({ email: approver.email, password })
+          .expect(200);
+        const second = await request(app)
+          .post("/api/v1/auth/login")
+          .send({ email: approver.email, password })
+          .expect(200);
+        assert.notEqual(first.body.accessToken, second.body.accessToken);
+        await request(app).post("/api/v1/auth/logout").expect(401);
+        await request(app)
+          .post("/api/v1/auth/logout")
+          .auth("invalid", { type: "bearer" })
+          .expect(401);
+        const expired = jwt.sign({}, config.secret, {
+          subject: approver.id,
+          issuer: config.issuer,
+          audience: config.audience,
+          expiresIn: -1,
+        });
+        await request(app)
+          .post("/api/v1/auth/logout")
+          .auth(expired, { type: "bearer" })
+          .expect(401);
+        const staleHash = randomBytes(32).toString("hex");
+        await prisma.revokedToken.create({
+          data: { tokenHash: staleHash, expiresAt: new Date(0) },
+        });
+        await request(app)
+          .post("/api/v1/auth/logout")
+          .auth(first.body.accessToken, { type: "bearer" })
+          .expect(204);
+        assert.equal(
+          await prisma.revokedToken.findUnique({
+            where: { tokenHash: staleHash },
+          }),
+          null,
+        );
+        await request(app)
+          .get("/api/v1/users/me")
+          .auth(first.body.accessToken, { type: "bearer" })
+          .expect(401);
+        await request(app)
+          .post("/api/v1/auth/logout")
+          .auth(first.body.accessToken, { type: "bearer" })
+          .expect(401);
+        await request(app)
+          .get("/api/v1/users/me")
+          .auth(second.body.accessToken, { type: "bearer" })
+          .expect(200);
+        // A fresh app instance shares persistent revocation state.
+        await request(createApp(prisma, config))
+          .get("/api/v1/users/me")
+          .auth(first.body.accessToken, { type: "bearer" })
+          .expect(401);
+      },
+    );
+    await t.test(
+      "login rate limit returns consistent 429 after twenty attempts",
+      async () => {
+        const limited = createApp(prisma, config);
+        for (let i = 0; i < 20; i++)
+          await request(limited)
+            .post("/api/v1/auth/login")
+            .send({})
+            .expect(400);
+        const blocked = await request(limited)
+          .post("/api/v1/auth/login")
+          .send({})
+          .expect(429);
+        assert.equal(blocked.body.error.code, "RATE_LIMITED");
+        assert(blocked.headers["retry-after"]);
+      },
+    );
     await t.test("configuration rejects missing or weak secrets", () => {
       assert.throws(() => readAuthConfig({}));
       assert.throws(() => readAuthConfig({ JWT_SECRET: "short" }));
@@ -212,6 +365,13 @@ test("authentication and database-backed authorization", async (t) => {
     });
   } finally {
     await prisma.$transaction(async (tx) => {
+      await tx.userRole.deleteMany({ where: { userId: adminOriginal.id } });
+      await tx.userRole.createMany({
+        data: adminOriginal.roles.map((r) => ({
+          userId: r.userId,
+          roleId: r.roleId,
+        })),
+      });
       await tx.user.update({
         where: { id: original.id },
         data: { isActive: original.isActive },
