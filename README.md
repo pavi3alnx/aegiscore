@@ -18,6 +18,8 @@ See [architecture](docs/architecture.md), [ERD](docs/ERD.md), [permissions](docs
 - PostgreSQL 18 was used for local verification. Other PostgreSQL versions have not been verified in this assessment.
 - Git.
 
+The committed lockfiles currently resolve React 19.3.1, Vite 7.3.8, Tailwind CSS 4.3.5, and TypeScript 5.9.3 for the web app; Express 5.3.0, Prisma ORM/Client 7.2.0, and TypeScript 7.1.2 for the API. Local final-review verification used Node.js 22.19.0, npm 10.9.3, and PostgreSQL 18.6. Use `npm ci` in each app to install the exact locked dependency tree.
+
 ## Local setup
 
 Use a dedicated development database. The seed script refuses to run against a database named `aegiscore` and requires `SEED_TARGET_DATABASE` to match the database name in `DATABASE_URL`.
@@ -66,18 +68,18 @@ Use a dedicated development database. The seed script refuses to run against a d
 
 The seed creates exactly ten active demo accounts at reserved `example.com` addresses. These are separate from four `@aegiscore.example` integration fixtures used by existing backend tests.
 
-| Email | Role |
-| --- | --- |
-| `admin1@example.com` | ADMIN |
-| `admin2@example.com` | ADMIN |
+| Email                    | Role      |
+| ------------------------ | --------- |
+| `admin1@example.com`     | ADMIN     |
+| `admin2@example.com`     | ADMIN     |
 | `requester1@example.com` | REQUESTER |
 | `requester2@example.com` | REQUESTER |
 | `requester3@example.com` | REQUESTER |
-| `approver1@example.com` | APPROVER |
-| `approver2@example.com` | APPROVER |
-| `approver3@example.com` | APPROVER |
-| `approver4@example.com` | APPROVER |
-| `approver5@example.com` | APPROVER |
+| `approver1@example.com`  | APPROVER  |
+| `approver2@example.com`  | APPROVER  |
+| `approver3@example.com`  | APPROVER  |
+| `approver4@example.com`  | APPROVER  |
+| `approver5@example.com`  | APPROVER  |
 
 Each demo account has a distinct randomly generated password. Read the local ignored credential file on the same machine. The CLI prints only the file path/status, not passwords. To rotate all demo passwords intentionally, run `npm run db:demo-credentials -- --rotate` and then `npm run db:seed` against the same dedicated database. Protect the file like any other password list; do not share or commit it.
 
@@ -92,6 +94,42 @@ The four legacy integration fixtures are `admin@aegiscore.example`, `requester@a
 5. Sign in as an admin. Review live totals on Admin Dashboard, inspect the ten accounts and roles in User Management, and filter Audit Logs by category, stage, event state, or UTC date/date range.
 
 Amounts at or below 10,000 require one stage; larger amounts require two distinct approvers. Workload counts every undecided assignment on a PENDING request, including later-stage assignments that are not active yet. Ties use ascending stable user ID. The requester is excluded from assignment. See [API details](docs/API.md) for idempotency, concurrency, error, and audit contracts.
+
+## 3–5 minute assessment demo
+
+Use the local demo credentials in `apps/api/.demo-credentials.txt`. Avoid displaying the file or passwords in a recording or shared screen.
+
+1. **0:00–0:30 — Requester login:** Sign in as `requester1@example.com` and open the requester dashboard.
+2. **0:30–1:10 — Single stage:** Submit an EXPENSE for `9999.00`; show the stage count and assigned approver returned by the API.
+3. **1:10–1:50 — Approve:** Sign in as that approver, approve from the inbox, then show APPROVED status in requester history and the audit timeline.
+4. **1:50–2:10 — Threshold:** Submit `10000.00` and show that it requires one stage.
+5. **2:10–3:00 — Two stages:** Submit `10001.00`; show two distinct assignments. Approve stage 1 as its approver, then stage 2 as the other approver, and show the final state.
+6. **3:00–3:30 — Rejection:** Submit another request and reject it with a meaningful reason; show the reason in history.
+7. **3:30–4:30 — Admin:** Sign in as an admin, show live overview counts, user roles, and audit filters.
+
+Allow a little time for role switching between accounts. Use the real API and seeded dedicated demo database; do not imply that a browser-based final walkthrough was verified unless it was performed.
+
+See the [final review checklist and evidence](docs/final-review.md) for verification status and known limitations.
+
+## Main API endpoints
+
+All routes use the `/api/v1` prefix. Login is public; other routes require a bearer token and the listed role/ownership checks.
+
+| Method and path                                     | Purpose                                                                 |
+| --------------------------------------------------- | ----------------------------------------------------------------------- |
+| `POST /api/v1/auth/login`                           | Sign in and receive a bearer token.                                     |
+| `POST /api/v1/auth/logout`                          | Revoke the presented token.                                             |
+| `GET /api/v1/users/me`                              | Read the authenticated account and current roles.                       |
+| `POST /api/v1/requests`                             | Submit an expense or access request with automatic approver assignment. |
+| `GET /api/v1/requests`                              | List the requester's own requests.                                      |
+| `GET /api/v1/requests/:id/history`                  | Read authorized request details, decisions, and audit timeline.         |
+| `GET /api/v1/approvals/inbox`                       | List pending assignments actionable by the approver.                    |
+| `POST /api/v1/requests/:id/decisions`               | Approve or reject an assigned active stage.                             |
+| `GET /api/v1/admin/overview`                        | Read live administrator dashboard totals.                               |
+| `GET /api/v1/users` / `PUT /api/v1/users/:id/roles` | List users and replace a user's roles as an administrator.              |
+| `GET /api/v1/audit`                                 | Filter append-only request audit events as an administrator.            |
+
+See the [API contract](docs/API.md) for request/response shapes, filters, errors, and concurrency behavior.
 
 ## Quality checks
 
