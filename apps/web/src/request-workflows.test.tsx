@@ -100,15 +100,6 @@ beforeEach(() => {
   };
 });
 async function form() {
-  fetchMock.mockResolvedValueOnce(
-    response({
-      approvers: [
-        { id: "approver-one", displayName: "Approver One" },
-        { id: "approver-two", displayName: "Approver Two" },
-      ],
-      nextCursor: null,
-    }),
-  );
   render(
     <MemoryRouter initialEntries={["/requests/new"]}>
       <Routes>
@@ -127,10 +118,6 @@ async function fill(u: ReturnType<typeof userEvent.setup>, amount = "10000") {
   await u.type(screen.getByLabelText("Category"), "Travel");
   await u.type(screen.getByLabelText("Amount"), amount);
   await u.type(screen.getByLabelText("Reason"), "Customer visit");
-  await u.selectOptions(
-    screen.getByLabelText("Stage 1 approver"),
-    "approver-one",
-  );
 }
 describe("requester workspace", () => {
   it("loads own requests, shows status and details links, and paginates", async () => {
@@ -177,17 +164,33 @@ describe("requester workspace", () => {
     await fill(u);
     expect(screen.queryByLabelText("Stage 2 approver")).not.toBeInTheDocument();
   });
-  it("requires a distinct second approver above the threshold", async () => {
+  it("explains automatic assignment and submits only requester fields", async () => {
+    const u = await form();
+    await fill(u);
+    expect(
+      screen.getByText(/assigns active approvers automatically/i),
+    ).toBeVisible();
+    expect(screen.queryByLabelText("Stage 1 approver")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Stage 2 approver")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("One approval stage for amounts up to 10,000"),
+    ).toBeVisible();
+    fetchMock.mockResolvedValueOnce(response({ request: record }));
+    await u.click(screen.getByRole("button", { name: "Submit request" }));
+    await screen.findByText("Request created destination");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const submitted = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(Object.keys(submitted).sort()).toEqual([
+      "amount",
+      "category",
+      "reason",
+      "type",
+    ]);
+  });
+  it("shows two approval stages above 10000", async () => {
     const u = await form();
     await fill(u, "10001");
-    const second = screen.getByLabelText("Stage 2 approver");
-    expect(
-      within(second).queryByRole("option", { name: "Approver One" }),
-    ).not.toBeInTheDocument();
-    await u.click(screen.getByRole("button", { name: "Submit request" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "different people",
-    );
+    expect(screen.getByText("Two approval stages required")).toBeVisible();
   });
   it("retries submission with the same idempotency key and navigates after confirmed success", async () => {
     const u = await form();
@@ -199,9 +202,9 @@ describe("requester workspace", () => {
     expect(await screen.findByRole("alert")).toBeVisible();
     await u.click(screen.getByRole("button", { name: "Submit request" }));
     await screen.findByText("Request created destination");
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
-    const first = fetchMock.mock.calls[1][1];
-    const second = fetchMock.mock.calls[2][1];
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const first = fetchMock.mock.calls[0][1];
+    const second = fetchMock.mock.calls[1][1];
     expect(first.headers["Idempotency-Key"]).toBe(
       second.headers["Idempotency-Key"],
     );

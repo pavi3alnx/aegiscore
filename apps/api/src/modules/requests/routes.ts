@@ -1,4 +1,3 @@
-import { pagination } from "./validation.js";
 import { Router } from "express";
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import { requireRoles } from "../../middleware/authorize.js";
@@ -42,28 +41,6 @@ export function approvalRoutes(db: PrismaClient) {
   const router = Router();
   router.get("/inbox", requireRoles("APPROVER"), async (req, res) => {
     res.json(await approvalInbox(db, req.identity!.id, req.query));
-  });
-  return router;
-}
-
-export function approverRoutes(db: PrismaClient) {
-  const router = Router();
-  router.get("/", requireRoles("REQUESTER"), async (req, res) => {
-    const { limit, cursor } = pagination(req.query);
-    const users = await db.user.findMany({
-      where: {
-        isActive: true,
-        id: { not: req.identity!.id, ...(cursor ? { gt: cursor } : {}) },
-        roles: { some: { role: { name: "APPROVER" } } },
-      },
-      orderBy: { id: "asc" },
-      take: limit + 1,
-      select: { id: true, displayName: true },
-    });
-    res.json({
-      approvers: users.slice(0, limit),
-      nextCursor: users.length > limit ? users[limit - 1].id : null,
-    });
   });
   return router;
 }

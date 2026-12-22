@@ -28,20 +28,11 @@ test("business-rule hardening", async (t) => {
       audience: config.audience,
       expiresIn: 900,
     });
-  const body = (
-    type = "EXPENSE",
-    amount = "9999",
-    first = one.id,
-    second = two.id,
-  ) => ({
+  const body = (type = "EXPENSE", amount = "9999") => ({
     type,
     category: " Travel / equipment ",
     reason: "Customer visit",
     amount,
-    assignments: [
-      { stage: 1, approverId: first },
-      ...(amount === "10001" ? [{ stage: 2, approverId: second }] : []),
-    ],
   });
   const send = (data: object, key?: string, actor = owner.id) => {
     const r = request(app)
@@ -78,9 +69,10 @@ test("business-rule hardening", async (t) => {
       async () => {
         const key = randomUUID();
         const first = await send(body(), key).expect(201);
+        const assigned = first.body.request.assignments[0].approverId;
         await request(app)
           .post(`/api/v1/requests/${first.body.request.id}/decisions`)
-          .auth(token(one.id), { type: "bearer" })
+          .auth(token(assigned), { type: "bearer" })
           .set("If-Match", '"1"')
           .send({ decision: "APPROVE" })
           .expect(201);
@@ -181,30 +173,33 @@ test("business-rule hardening", async (t) => {
         });
         await roles(fresh.id, []).expect(200);
         await roles(fresh.id, ["APPROVER"]).expect(200);
-        const r = await send(body("EXPENSE", "10001", fresh.id, two.id)).expect(
-          201,
-        );
+        const r = await send(body("EXPENSE", "10001")).expect(201);
         await roles(fresh.id, [])
           .expect(409)
           .expect((r) =>
             assert.equal(r.body.error.code, "PENDING_APPROVAL_ASSIGNMENTS"),
           );
-        await roles(two.id, []).expect(409);
+        const assigned = r.body.request.assignments.map(
+          (a: { approverId: string }) => a.approverId,
+        );
+        for (const id of assigned) await roles(id, []).expect(409);
+        const firstApprover = assigned[0];
+        const secondApprover = assigned[1];
         const outcomes = await Promise.all([
           roles(fresh.id, []),
           request(app)
             .post(`/api/v1/requests/${r.body.request.id}/decisions`)
-            .auth(token(fresh.id), { type: "bearer" })
+            .auth(token(firstApprover), { type: "bearer" })
             .set("If-Match", '"1"')
             .send({ decision: "APPROVE" }),
         ]);
         assert.equal(outcomes[1].status, 201);
         assert([200, 409].includes(outcomes[0].status));
         await roles(fresh.id, []).expect(200);
-        await roles(two.id, []).expect(409);
+        await roles(secondApprover, []).expect(409);
         await request(app)
           .post(`/api/v1/requests/${r.body.request.id}/decisions`)
-          .auth(token(two.id), { type: "bearer" })
+          .auth(token(secondApprover), { type: "bearer" })
           .set("If-Match", '"2"')
           .send({
             decision: "REJECT",

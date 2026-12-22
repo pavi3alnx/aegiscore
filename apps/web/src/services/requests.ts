@@ -40,23 +40,3 @@ export const decide = (
       headers: { "If-Match": `"${version}"` },
     },
   );
-export async function approvers(signal?: AbortSignal) {
-  const people: Person[] = [];
-  let cursor: string | null = null;
-  const seen = new Set<string>();
-  do {
-    const page: { approvers: Person[]; nextCursor: string | null } = await api<{
-      approvers: Person[];
-      nextCursor: string | null;
-    }>(
-      `/approvers?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-      { signal },
-    );
-    people.push(...page.approvers);
-    cursor = page.nextCursor;
-    if (cursor && seen.has(cursor))
-      throw new Error("Approver pagination could not be completed");
-    if (cursor) seen.add(cursor);
-  } while (cursor);
-  return people;
-}

@@ -59,5 +59,4 @@ export interface Submission {
   category: string;
   amount: string;
   reason: string;
-  assignments: { stage: number; approverId: string }[];
 }

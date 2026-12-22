@@ -1,13 +1,12 @@
-# API plan
+﻿# API plan
 
-All paths use `/api/v1`. JSON request/response bodies; authenticated routes use a verified bearer JWT. Validate IDs, enum values, strings and pagination. Decimal amounts travel as strings, must be strictly positive, and use decimal(18,2) precision and decimal arithmetic without floating-point calculations. Task 03 authentication/user endpoints and Task 04 request/inbox/decision/history endpoints are implemented. GET /approvers and GET /audit remain planned.
+All paths use `/api/v1`. JSON request/response bodies; authenticated routes use a verified bearer JWT. Validate IDs, enum values, strings and pagination. Decimal amounts travel as strings, must be strictly positive, and use decimal(18,2) precision and decimal arithmetic without floating-point calculations. Task 03 authentication/user endpoints and Task 04 request/inbox/decision/history endpoints are implemented. GET /audit remains planned.
 
 | Method and path | Authorization | Proposed behavior |
 | --- | --- | --- |
 | POST /auth/login | Public | Verify credentials and return token; generic invalid-credential response |
 | GET /users/me | Authenticated | Current identity and roles |
-| GET /approvers | REQUESTER | Eligible active approver IDs/display names, excluding self; paginated |
-| POST /requests | REQUESTER | Submit type, category, reason, amount and assignments [{stage, approverId}]; 201 with request |
+| POST /requests | REQUESTER | Submit type, category, reason and amount; server assigns eligible approvers; 201 with request |
 | GET /requests | REQUESTER | Paginated own history |
 | GET /approvals/inbox | APPROVER | Paginated own assigned, PENDING, active-stage requests |
 | POST /requests/:id/decisions | APPROVER plus assignment | Submit decision APPROVE/REJECT and rejectionReason for rejection; If-Match version required; stage inferred from active assignment; 201 with decision and resulting request state |
@@ -30,7 +29,7 @@ Submission fields `category` and `reason` are separate and required. The server 
 
 For example: `GET /api/v1/audit?category=TRAVEL&stage=1&state=APPROVED&date=2026-12-22`. All provided filters combine with AND. `category` matches the associated request category; `stage` accepts 1 or 2 and matches the stage acted on in the audit event, excluding submission events whose stage is null. It does not match the next active stage. State reflects the event snapshot rather than the request?s later current state. Date applies to audit `occurred_at`, not request submission time.
 
-Implementation assumption: requesters select approvers. The backend validates every supplied approverId for active account status and current APPROVER role, excludes the requester, requires distinct stage 1/stage 2 assignees, and validates required stage coverage. Never trust frontend approver IDs or the eligibility list alone. Only the assigned approver can decide an active stage.
+Implementation rule: the server selects active users with the APPROVER role. The requester is excluded. Workload is the count of all undecided ApprovalAssignment rows on PENDING requests, including assignments for waiting later stages. Candidates sort by ascending workload and then ascending stable user ID. For two stages, choose the first candidate, remove that user, and rank the remaining candidates from their current workload snapshot; assignments created by this request are not counted during that selection. Only the assigned approver can decide an active stage.
 
 ## Task 03 authentication contract
 
@@ -57,10 +56,10 @@ The existing 20 attempts/IP/15-minute process-local limiter returns 429 RATE_LIM
 POST /api/v1/requests (REQUESTER) returns 201 `{request}` with id, reference, version, type, category, amount, reason, status, activeStage, requiredStages, submittedAt, updatedAt, safe requester details and stage assignments including safe approver details. Unknown body fields are rejected, including client ID/reference/state/version/timestamps. Example body:
 
 ```json
-{"type":"EXPENSE","category":"TRAVEL","amount":"10001.00","reason":"Customer visit","assignments":[{"stage":1,"approverId":"11111111-1111-4111-8111-111111111111"},{"stage":2,"approverId":"22222222-2222-4222-8222-222222222222"}]}
+{"type":"EXPENSE","category":"TRAVEL","amount":"10001.00","reason":"Customer visit"}
 ```
 
-The example IDs must be replaced with actual eligible users. Exactly one assignment is required for amounts <=10,000, exactly two above. Stage labels in assignments identify the intended assignment slots, not a trusted current request stage. Server validation derives coverage from the decimal threshold. Amounts must be positive decimal strings with at most 16 integer and 2 fractional digits (no rounding, exponent notation or floating-point input). Category is trimmed meaningful text up to 100 characters; reasons up to 2,000. EXPENSE and ACCESS are supported.
+The server automatically creates exactly one assignment for amounts <=10,000 and exactly two distinct assignments above 10,000. Amounts must be positive decimal strings with at most 16 integer and 2 fractional digits (no rounding, exponent notation or floating-point input). Category is trimmed meaningful text up to 100 characters; reasons up to 2,000. EXPENSE and ACCESS are supported.
 
 GET /api/v1/approvals/inbox (APPROVER) returns `{requests, nextCursor}` for PENDING requests whose undecided active-stage assignment belongs to the caller. Each row includes reference, category, amount, reason, requester, submittedAt, activeStage, version and assignments. No client user-ID selector is accepted.
 
@@ -86,7 +85,7 @@ Example response fields after the first approval of a two-stage request (excerpt
 
 Categories remain trimmed free text, not a mandatory catalogue: non-empty strings, maximum 100 characters, retaining meaningful-text validation. Invalid types, whitespace-only values and excessive lengths return 400 INVALID_INPUT. Both EXPENSE and ACCESS use the same Prisma Decimal threshold: 9,999 and 10,000 require one stage; 10,001 requires two distinct approvers.
 
-POST /api/v1/requests accepts optional Idempotency-Key. Keys are case-sensitive, 8-128 ASCII characters, start with a letter/digit and otherwise allow letters, digits, period, underscore, colon and hyphen (UUIDs are suitable). Keys are scoped to the authenticated requester. Same key and equivalent validated payload replay the original 201 body and ETag, even after later decisions. The payload hash uses trimmed text, canonical UUIDs, sorted assignments and amount formatted to two decimals. A different valid payload returns 409 IDEMPOTENCY_CONFLICT; malformed keys return 400 INVALID_IDEMPOTENCY_KEY. Normal input/auth validation still applies. Without a key, submissions remain independent.
+POST /api/v1/requests accepts optional Idempotency-Key. Keys are case-sensitive, 8-128 ASCII characters, start with a letter/digit and otherwise allow letters, digits, period, underscore, colon and hyphen (UUIDs are suitable). Keys are scoped to the authenticated requester. Same key and equivalent validated payload replay the original 201 body and ETag, even after later decisions. The payload hash uses normalized request fields and amount formatted to two decimals; server-selected assignments are not part of the client payload hash. A different valid payload returns 409 IDEMPOTENCY_CONFLICT; malformed keys return 400 INVALID_IDEMPOTENCY_KEY. Normal input/auth validation still applies. Without a key, submissions remain independent.
 
 SubmissionReceipt stores requester/key, SHA-256 normalized-payload digest, request reference by UUID, original safe JSON request response and creation timestamp. A composite primary key enforces requester/key uniqueness. Receipt, request, assignments and submission audit commit together; failed submissions leave no reserved key and can be retried. Replays create no new decision, request or audit event. Receipts are retained indefinitely with no automatic expiration or key reuse; storage growth needs an explicit retention policy before production. Original responses contain business data but no credentials.
 
@@ -96,6 +95,10 @@ New migration: 20261222040000_submission_idempotency creates submission_receipts
 
 Example request header: Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000. A successful replay returns the original `{request: {...}}` and 201; conflicts use `{error: {code: "IDEMPOTENCY_CONFLICT", message: "Idempotency-Key was already used for a different submission"}}`. Role removal while assigned returns `{error: {code: "PENDING_APPROVAL_ASSIGNMENTS", message: "Resolve pending approval assignments before removing APPROVER"}}`.
 
-## Task 06 eligible approvers
+## Task 06 automatic assignment
 
-`GET /api/v1/approvers` requires the REQUESTER role. It returns `{approvers, nextCursor}`; each approver contains only `id` and `displayName`. Results include active users with the APPROVER role, exclude the authenticated requester, and use the standard ascending UUID cursor pagination (`limit` defaults to 20 and is capped at 100). The client may supply selected IDs at request submission, but the existing submission service revalidates active roles, self-assignment and distinct stage assignments inside the backend. This lookup is a convenience for the form, not an authorization decision. No schema or migration change was needed.
+POST /api/v1/requests accepts only `type`, `category`, `amount` and `reason`; assignment-related fields are rejected. Amounts up to and including 10,000 receive one assignment. Amounts above 10,000 receive two distinct assignments, with Stage 2 becoming actionable only after Stage 1 is approved.
+
+Under the shared PostgreSQL transaction advisory lock `(73103, 1)`, the service checks for an idempotency receipt, reads active APPROVER users other than the requester, counts each user's undecided assignments on PENDING requests (including waiting later stages), and selects by ascending workload then ascending stable user ID. Two-stage selection takes the least-loaded user first, excludes them, then chooses the least-loaded remaining user from the same locked workload snapshot. Because submissions, decisions, and role changes use the same lock, cooperating application transactions cannot make assignment choices from stale competing workload snapshots.
+
+If fewer eligible users exist than the required stage count, the transaction returns 409 `INSUFFICIENT_APPROVERS` with the required and found counts. No request, assignment, audit event or idempotency receipt is committed. Receipt replay returns the original stored response and assignments. Assignment, request, submission audit event and receipt are committed atomically. No schema migration was needed.

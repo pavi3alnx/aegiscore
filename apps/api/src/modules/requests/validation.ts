@@ -39,13 +39,7 @@ export function requiredApprovalStages(amount: Prisma.Decimal): 1 | 2 {
   return amount.greaterThan("10000") ? 2 : 1;
 }
 export function submission(value: unknown) {
-  const body = object(value, [
-    "type",
-    "category",
-    "reason",
-    "amount",
-    "assignments",
-  ]);
+  const body = object(value, ["type", "category", "reason", "amount"]);
   if (body.type !== "EXPENSE" && body.type !== "ACCESS")
     invalid("type must be EXPENSE or ACCESS");
   const category = text(body.category, "category", 100);
@@ -60,30 +54,12 @@ export function submission(value: unknown) {
   const amount = new Prisma.Decimal(body.amount);
   if (!amount.greaterThan(0)) invalid("amount must be positive");
   const requiredStages = requiredApprovalStages(amount);
-  if (
-    !Array.isArray(body.assignments) ||
-    body.assignments.length !== requiredStages
-  )
-    invalid("Provide exactly the required approval assignments");
-  const assignments = body.assignments
-    .map((item) => {
-      const a = object(item, ["stage", "approverId"]);
-      if (a.stage !== 1 && a.stage !== 2) invalid("Invalid assignment stage");
-      return { stage: a.stage, approverId: identifier(a.approverId) };
-    })
-    .sort((a, b) => a.stage - b.stage);
-  if (
-    assignments.some((a, i) => a.stage !== i + 1) ||
-    new Set(assignments.map((a) => a.approverId)).size !== requiredStages
-  )
-    invalid("Stages require distinct approvers and sequential coverage");
   return {
     type: body.type as "EXPENSE" | "ACCESS",
     category,
     reason,
     amount,
     requiredStages,
-    assignments,
   };
 }
 export function decision(value: unknown, match: string | undefined) {

@@ -1,4 +1,4 @@
-# AegisCore
+﻿# AegisCore
 
 Enterprise Approval Workflow & Audit Management System for a five-day individual software engineering assessment. Employees submit expense or access requests, assigned approvers decide each stage, and administrators inspect audit history.
 
@@ -32,7 +32,7 @@ See [database setup and verification](docs/database.md) for Task 02 commands and
 
 Requests contain type (EXPENSE or ACCESS), separate category and reason, a strictly positive decimal amount and a server-recorded submission timestamp. Use decimal(18,2) and decimal arithmetic, never floating-point calculations. Requests up to 10,000 require one stage; larger requests require two distinct assigned approvers. Rejection requires a separate rejection reason.
 
-Implementation assumption: requesters select eligible active approvers; the backend validates all IDs, excludes self, and enforces distinct stage assignees. Only assigned approvers can decide their stages. History includes request details, current state and stage, submission timestamp, decisions and rejection reason. Admin audit filters cover category, approval stage, request state and event date. See the design documents for filter semantics and remaining assumptions.
+The system automatically assigns active APPROVER users using the least-loaded strategy. Workload counts each undecided assignment on a PENDING request, including assignments waiting for a later stage; ties are broken by ascending stable user ID. The requester is excluded, and two-stage requests receive two distinct approvers. Only the assigned approver can decide an active stage. History includes request details, current state and stage, submission timestamp, decisions and rejection reason. Admin audit filters cover category, approval stage, request state and event date. See the design documents for filter semantics and remaining assumptions.
 
 ## Authentication setup (Task 03)
 
@@ -56,7 +56,7 @@ No new environment variables or dependencies are required. npm run test:auth inc
 
 ## Core approval engine (Task 04)
 
-POST /api/v1/requests requires REQUESTER and accepts type, category, decimal-string amount, reason and explicit stage assignments. The backend verifies active distinct APPROVER users and excludes self-assignment. Up to 10,000 requires one stage; above 10,000 requires two. Requests begin PENDING at stage 1 with version 1 and a database-generated reference.
+POST /api/v1/requests requires REQUESTER and accepts only type, category, decimal-string amount and reason. Inside the transaction the backend automatically selects active, distinct APPROVER users, excluding the requester. Up to 10,000 requires one stage; above 10,000 requires two. Requests begin PENDING at stage 1 with version 1 and a database-generated reference.
 
 APPROVER users see only their current assigned pending requests at GET /api/v1/approvals/inbox. POST /api/v1/requests/:id/decisions accepts APPROVE or REJECT and requires If-Match with the quoted version returned by submission/history. Stage 1 of two advances to stage 2; the final approval completes the request. Rejection requires a reason and terminates immediately. Every decision increments version exactly once. State, decision and audit events commit together; failures roll back.
 
@@ -98,6 +98,6 @@ Authentication calls the actual POST /auth/login, GET /users/me and POST /auth/l
 
 Use the existing development seed accounts: requester@aegiscore.example (REQUESTER), approver-one@aegiscore.example or approver-two@aegiscore.example (APPROVER), and admin@aegiscore.example (ADMIN + REQUESTER). Enter the development-only SEED_PASSWORD used when seeding that database. No credentials are prefilled or embedded. Role priority for the initial redirect is ADMIN, then APPROVER, then REQUESTER; multi-role users can navigate all granted workspaces. Users without assigned roles can access their profile. API roles remain authoritative; route guards and hidden sidebar links are only UI controls.
 
-Frontend structure: components/ui holds shared controls and feedback states; components/layout holds the responsive shell; features/auth manages in-memory login sessions; features/requests implements requester and approver workflows; services centralizes typed API requests; routes defines permissions and guards. Task 06 connects My Requests and Approval Inbox to the authenticated API, adds request submission and authorized request history, and supports confirmed approval and rejection. Amounts remain decimal strings; <=10,000 uses one approval stage and >10,000 uses two distinct approvers. The server validates eligible approvers and remains authoritative.
+Frontend structure: components/ui holds shared controls and feedback states; components/layout holds the responsive shell; features/auth manages in-memory login sessions; features/requests implements requester and approver workflows; services centralizes typed API requests; routes defines permissions and guards. Task 06 connects My Requests and Approval Inbox to the authenticated API, adds request submission and authorized request history, and supports confirmed approval and rejection. Amounts remain decimal strings; <=10,000 uses one approval stage and >10,000 uses two distinct approvers. The server assigns eligible approvers and remains authoritative.
 
 Tests use explicit mocked API fixtures under Vitest/Testing Library for login, route permissions, request form validation, thresholds, idempotent retry, history, decision confirmations, version headers and decision errors. Backend workflow tests also cover eligible-approver listing, authorization and pagination. Tests do not prove browser layout fidelity; real-device and screen-reader testing remain outstanding. Admin dashboards, audit search and user management remain for Task 07. Backend dependency advisories remain unresolved.
