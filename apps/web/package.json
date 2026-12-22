@@ -12,8 +12,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
-    "format": "prettier --write src vite.config.ts tsconfig.json index.html",
-    "format:check": "prettier --check src vite.config.ts tsconfig.json index.html"
+    "format": "prettier --end-of-line auto --write src vite.config.ts tsconfig.json index.html",
+    "format:check": "prettier --end-of-line auto --check src vite.config.ts tsconfig.json index.html"
   },
   "dependencies": {
     "lucide-react": "^1.95.0",
