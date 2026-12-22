@@ -4,7 +4,7 @@ import { LoginPage } from "./features/auth/LoginPage";
 import { AppShell } from "./components/layout/AppShell";
 import { ProtectedRoute } from "./routes/ProtectedRoute";
 import { routes, homeFor } from "./routes/navigation";
-import { WorkspacePage } from "./features/dashboard/WorkspacePage";
+import { ProfilePage } from "./features/dashboard/ProfilePage";
 import { RequestListPage } from "./features/requests/RequestListPage";
 import { NewRequestPage } from "./features/requests/NewRequestPage";
 import { RequestDetailsPage } from "./features/requests/RequestDetailsPage";
@@ -46,10 +46,7 @@ export function App() {
                   ) : ["/approvals", "/dashboard/approver"].includes(r.path) ? (
                     <RequestListPage key={r.path} inbox title={r.label} />
                   ) : (
-                    <WorkspacePage
-                      title={r.label}
-                      dashboard={r.path.startsWith("/dashboard/")}
-                    />
+                    <ProfilePage />
                   )
                 }
               />

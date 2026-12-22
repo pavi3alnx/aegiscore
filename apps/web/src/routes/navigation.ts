@@ -4,15 +4,7 @@ export const routes: {
   label: string;
   roles: Role[];
   icon:
-    | "dashboard"
-    | "requests"
-    | "new"
-    | "inbox"
-    | "history"
-    | "audit"
-    | "users"
-    | "settings"
-    | "profile";
+    "dashboard" | "requests" | "new" | "inbox" | "audit" | "users" | "profile";
 }[] = [
   {
     path: "/dashboard/admin",
@@ -51,18 +43,6 @@ export const routes: {
     icon: "inbox",
   },
   {
-    path: "/approval-history",
-    label: "My Approval History",
-    roles: ["APPROVER"],
-    icon: "history",
-  },
-  {
-    path: "/admin/requests",
-    label: "Requests",
-    roles: ["ADMIN"],
-    icon: "requests",
-  },
-  {
     path: "/admin/audit",
     label: "Audit Logs",
     roles: ["ADMIN"],
@@ -73,12 +53,6 @@ export const routes: {
     label: "User Management",
     roles: ["ADMIN"],
     icon: "users",
-  },
-  {
-    path: "/admin/settings",
-    label: "Settings",
-    roles: ["ADMIN"],
-    icon: "settings",
   },
   {
     path: "/profile",
