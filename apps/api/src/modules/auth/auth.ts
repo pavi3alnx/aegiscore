@@ -62,19 +62,17 @@ export function createAuth(db: PrismaClient, config: AuthConfig) {
       audience: config.audience,
       expiresIn: config.ttl,
     });
-    res
-      .set("Cache-Control", "no-store")
-      .json({
-        accessToken,
-        tokenType: "Bearer",
-        expiresIn: config.ttl,
-        user: {
-          id: user.id,
-          email: user.email,
-          displayName: user.displayName,
-          roles: user.roles.map((r) => r.role.name),
-        },
-      });
+    res.set("Cache-Control", "no-store").json({
+      accessToken,
+      tokenType: "Bearer",
+      expiresIn: config.ttl,
+      user: {
+        id: user.id,
+        email: user.email,
+        displayName: user.displayName,
+        roles: user.roles.map((r) => r.role.name),
+      },
+    });
   };
   const authenticate: RequestHandler = async (req, res, next) => {
     const header = req.get("authorization");

@@ -17,24 +17,22 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
         : error?.type === "entity.too.large"
           ? 413
           : 500;
-  res
-    .status(status)
-    .json({
-      error: {
-        code:
-          error instanceof ApiError
-            ? error.code
-            : status === 400
-              ? "INVALID_JSON"
-              : status === 413
-                ? "BODY_TOO_LARGE"
-                : "INTERNAL_ERROR",
-        message:
-          error instanceof ApiError
-            ? error.message
-            : status === 500
-              ? "An internal error occurred"
-              : "Invalid request body",
-      },
-    });
+  res.status(status).json({
+    error: {
+      code:
+        error instanceof ApiError
+          ? error.code
+          : status === 400
+            ? "INVALID_JSON"
+            : status === 413
+              ? "BODY_TOO_LARGE"
+              : "INTERNAL_ERROR",
+      message:
+        error instanceof ApiError
+          ? error.message
+          : status === 500
+            ? "An internal error occurred"
+            : "Invalid request body",
+    },
+  });
 };
