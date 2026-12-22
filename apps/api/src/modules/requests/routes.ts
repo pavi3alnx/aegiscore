@@ -7,8 +7,16 @@ import { ownRequests, requestHistory, approvalInbox } from "./queries.js";
 export function requestRoutes(db: PrismaClient) {
   const router = Router();
   router.post("/", requireRoles("REQUESTER"), async (req, res) => {
-    const request = await submitRequest(db, req.identity!.id, req.body);
-    res.status(201).set("ETag", `"${request.version}"`).json({ request });
+    const result = await submitRequest(
+      db,
+      req.identity!.id,
+      req.body,
+      req.get("idempotency-key"),
+    );
+    res
+      .status(201)
+      .set("ETag", `"${result.version}"`)
+      .json({ request: result.request });
   });
   router.get("/", requireRoles("REQUESTER"), async (req, res) => {
     res.json(await ownRequests(db, req.identity!.id, req.query));

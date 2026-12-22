@@ -45,6 +45,7 @@ model User {
   displayName  String               @map("display_name")
   isActive     Boolean              @default(true) @map("is_active")
   createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  submissions  SubmissionReceipt[]
   roles        UserRole[]
   requests     Request[]
   assignments  ApprovalAssignment[]
@@ -87,6 +88,7 @@ model Request {
   activeStage    Int?                 @map("active_stage")
   submittedAt    DateTime             @default(now()) @map("submitted_at") @db.Timestamptz(3)
   updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  submissionReceipts SubmissionReceipt[]
   requester      User                 @relation(fields: [requesterId], references: [id], onDelete: Restrict)
   assignments    ApprovalAssignment[]
   auditEvents    AuditEvent[]
@@ -150,4 +152,18 @@ model RevokedToken {
  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
  @@index([expiresAt])
  @@map("revoked_tokens")
+}
+
+model SubmissionReceipt {
+ requesterId String @map("requester_id") @db.Uuid
+ key String @db.VarChar(128)
+ payloadHash String @map("payload_hash") @db.Char(64)
+ requestId String @map("request_id") @db.Uuid
+ response Json
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+ requester User @relation(fields:[requesterId], references:[id], onDelete:Restrict)
+ request Request @relation(fields:[requestId], references:[id], onDelete:Restrict)
+ @@id([requesterId,key])
+ @@index([requestId])
+ @@map("submission_receipts")
 }
