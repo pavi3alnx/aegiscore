@@ -5,6 +5,7 @@ import type { PrismaClient } from "./generated/prisma/client.js";
 import type { AuthConfig } from "./lib/config.js";
 import { ApiError, errorHandler } from "./lib/errors.js";
 import { createAuth } from "./modules/auth/auth.js";
+import { userRoutes } from "./modules/users/users.js";
 export function createApp(db: PrismaClient, config: AuthConfig) {
   const app = express();
   app.disable("x-powered-by");
@@ -19,11 +20,9 @@ export function createApp(db: PrismaClient, config: AuthConfig) {
       standardHeaders: "draft-8",
       legacyHeaders: false,
       handler: (_req, res) => {
-        res
-          .status(429)
-          .json({
-            error: { code: "RATE_LIMITED", message: "Too many login attempts" },
-          });
+        res.status(429).json({
+          error: { code: "RATE_LIMITED", message: "Too many login attempts" },
+        });
       },
     }),
     auth.login,
@@ -31,6 +30,7 @@ export function createApp(db: PrismaClient, config: AuthConfig) {
   app.get("/api/v1/users/me", auth.authenticate, (req, res) => {
     res.json({ user: req.identity });
   });
+  app.use("/api/v1/users", auth.authenticate, userRoutes(db));
   app.use(() => {
     throw new ApiError(404, "NOT_FOUND", "Route not found");
   });
