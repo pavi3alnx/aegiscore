@@ -16,8 +16,8 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "test:auth": "tsx --test tests/auth.test.ts",
-    "format:check": "prettier --check src/app.ts src/server.ts src/lib/config.ts src/lib/errors.ts src/modules/auth/*.ts src/modules/users/*.ts src/middleware/authorize.ts tests/auth.test.ts src/modules/requests/*.ts tests/workflow.test.ts",
-    "format": "prettier --write src/app.ts src/server.ts src/lib/config.ts src/lib/errors.ts src/modules/auth/*.ts src/modules/users/*.ts src/middleware/authorize.ts tests/auth.test.ts src/modules/requests/*.ts tests/workflow.test.ts",
+    "format:check": "prettier --end-of-line auto --check src/app.ts src/server.ts src/lib/config.ts src/lib/errors.ts src/modules/auth/*.ts src/modules/users/*.ts src/middleware/authorize.ts tests/auth.test.ts src/modules/requests/*.ts tests/workflow.test.ts",
+    "format": "prettier --end-of-line auto --write src/app.ts src/server.ts src/lib/config.ts src/lib/errors.ts src/modules/auth/*.ts src/modules/users/*.ts src/middleware/authorize.ts tests/auth.test.ts src/modules/requests/*.ts tests/workflow.test.ts",
     "test:workflow": "tsx --test tests/workflow.test.ts"
   },
   "dependencies": {
