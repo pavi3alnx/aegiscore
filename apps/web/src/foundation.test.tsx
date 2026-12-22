@@ -48,6 +48,10 @@ function successful(roles: Role[]) {
       }),
     )
     .mockResolvedValueOnce(response({ user: user(roles) }));
+  if (!roles.includes("ADMIN"))
+    fetchMock.mockResolvedValueOnce(
+      response({ requests: [], nextCursor: null }),
+    );
 }
 async function login() {
   const u = userEvent.setup();
@@ -151,8 +155,8 @@ describe("authentication and authorization", () => {
     expect(
       await screen.findByRole("heading", { name: "Welcome back" }),
     ).toBeVisible();
-    expect(fetchMock.mock.calls[2][0]).toBe("/api/v1/auth/logout");
-    expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe(
+    expect(fetchMock.mock.calls[3][0]).toBe("/api/v1/auth/logout");
+    expect(fetchMock.mock.calls[3][1].headers.Authorization).toBe(
       "Bearer test-token",
     );
   });

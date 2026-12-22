@@ -5,6 +5,9 @@ import { AppShell } from "./components/layout/AppShell";
 import { ProtectedRoute } from "./routes/ProtectedRoute";
 import { routes, homeFor } from "./routes/navigation";
 import { WorkspacePage } from "./features/dashboard/WorkspacePage";
+import { RequestListPage } from "./features/requests/RequestListPage";
+import { NewRequestPage } from "./features/requests/NewRequestPage";
+import { RequestDetailsPage } from "./features/requests/RequestDetailsPage";
 function Home() {
   const { user } = useAuth();
   return <Navigate replace to={user ? homeFor(user) : "/login"} />;
@@ -27,14 +30,23 @@ export function App() {
               <Route
                 path={r.path}
                 element={
-                  <WorkspacePage
-                    title={r.label}
-                    dashboard={r.path.startsWith("/dashboard/")}
-                  />
+                  r.path === "/requests/new" ? (
+                    <NewRequestPage />
+                  ) : ["/requests", "/dashboard/requester"].includes(r.path) ? (
+                    <RequestListPage key={r.path} title={r.label} />
+                  ) : ["/approvals", "/dashboard/approver"].includes(r.path) ? (
+                    <RequestListPage key={r.path} inbox title={r.label} />
+                  ) : (
+                    <WorkspacePage
+                      title={r.label}
+                      dashboard={r.path.startsWith("/dashboard/")}
+                    />
+                  )
                 }
               />
             </Route>
           ))}
+          <Route path="/requests/:id" element={<RequestDetailsPage />} />
           <Route path="/" element={<Home />} />
           <Route
             path="*"

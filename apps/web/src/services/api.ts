@@ -29,6 +29,7 @@ export async function api<T>(
     body?: unknown;
     signal?: AbortSignal;
     authenticated?: boolean;
+    headers?: Record<string, string>;
   } = {},
 ): Promise<T> {
   let response: Response;
@@ -37,6 +38,7 @@ export async function api<T>(
       method: options.method || "GET",
       headers: {
         Accept: "application/json",
+        ...options.headers,
         ...(options.body === undefined
           ? {}
           : { "Content-Type": "application/json" }),
