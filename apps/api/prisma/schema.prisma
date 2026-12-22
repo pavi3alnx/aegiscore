@@ -141,3 +141,10 @@ model AuditEvent {
   @@index([actorId])
   @@map("audit_events")
 }
+
+model RevokedToken {
+ tokenHash String @id @map("token_hash") @db.Char(64)
+ expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+ @@index([expiresAt])
+ @@map("revoked_tokens")
+}
