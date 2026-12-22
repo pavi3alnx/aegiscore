@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, MemoryRouter } from "react-router-dom";
 import { AuthProvider } from "./features/auth/AuthProvider";
@@ -51,6 +51,17 @@ function successful(roles: Role[]) {
   if (!roles.includes("ADMIN"))
     fetchMock.mockResolvedValueOnce(
       response({ requests: [], nextCursor: null }),
+    );
+  else
+    fetchMock.mockResolvedValueOnce(
+      response({
+        totalRequests: 0,
+        pendingRequests: 0,
+        approvedRequests: 0,
+        rejectedRequests: 0,
+        activeUsers: 1,
+        byStatus: { PENDING: 0, APPROVED: 0, REJECTED: 0 },
+      }),
     );
 }
 async function login() {
@@ -133,6 +144,78 @@ describe("authentication and authorization", () => {
     ).toBeVisible();
     expect(screen.getByRole("link", { name: "New Request" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Approval Inbox" })).toBeVisible();
+  });
+  it("loads admin users and saves multiple role changes", async () => {
+    successful(["ADMIN"]);
+    const account = {
+      id: "22222222-2222-4222-8222-222222222222",
+      email: "staff@example.com",
+      displayName: "Staff Member",
+      isActive: true,
+      roles: ["REQUESTER"],
+    };
+    fetchMock
+      .mockResolvedValueOnce(response({ users: [account], nextCursor: null }))
+      .mockResolvedValueOnce(
+        response({ userId: account.id, roles: ["REQUESTER", "APPROVER"] }),
+      );
+    mount();
+    const u = await login();
+    await screen.findByRole("heading", { name: "Admin Dashboard" });
+    await u.click(screen.getByRole("link", { name: "User Management" }));
+    expect(await screen.findByText("Staff Member")).toBeVisible();
+    await u.click(
+      screen.getByRole("checkbox", { name: "APPROVER role for Staff Member" }),
+    );
+    await u.click(screen.getByRole("button", { name: "Save roles" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Roles updated successfully",
+    );
+    const update = fetchMock.mock.calls.find((call) =>
+      call[0].endsWith(`/users/${account.id}/roles`),
+    );
+    expect(update?.[1].method).toBe("PUT");
+    expect(JSON.parse(update?.[1].body)).toEqual({
+      roles: ["REQUESTER", "APPROVER"],
+    });
+  });
+  it("applies audit filters through the admin API", async () => {
+    successful(["ADMIN"]);
+    fetchMock
+      .mockResolvedValueOnce(response({ events: [], nextCursor: null }))
+      .mockResolvedValueOnce(response({ events: [], nextCursor: null }));
+    mount();
+    const u = await login();
+    await screen.findByRole("heading", { name: "Admin Dashboard" });
+    await u.click(screen.getByRole("link", { name: "Audit Logs" }));
+    await screen.findByText("No matching audit events");
+    await u.type(screen.getByLabelText("Category"), "TRAVEL");
+    await u.selectOptions(screen.getByLabelText("Approval stage"), "1");
+    await u.selectOptions(
+      screen.getByLabelText("Request state at event"),
+      "PENDING",
+    );
+    await u.type(screen.getByLabelText("Exact event date"), "2026-12-22");
+    await u.click(screen.getByRole("button", { name: "Apply filters" }));
+    await screen.findByText("No matching audit events");
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          (call) =>
+            String(call[0]).includes("/api/v1/audit?") &&
+            String(call[0]).includes("category=TRAVEL"),
+        ),
+      ).toBe(true),
+    );
+    const auditCall = fetchMock.mock.calls.find(
+      (call) =>
+        String(call[0]).includes("/audit?") &&
+        String(call[0]).includes("category=TRAVEL"),
+    );
+    expect(auditCall).toBeDefined();
+    expect(String(auditCall?.[0])).toContain("stage=1");
+    expect(String(auditCall?.[0])).toContain("state=PENDING");
+    expect(String(auditCall?.[0])).toContain("date=2026-12-22");
   });
   it("forbids a direct route with the wrong role", async () => {
     successful(["REQUESTER"]);

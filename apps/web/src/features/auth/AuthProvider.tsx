@@ -14,6 +14,7 @@ interface AuthState {
   notice: string;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  updateCurrentRoles: (roles: User["roles"]) => void;
 }
 const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -58,8 +59,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clear();
     setNotice("You have signed out securely.");
   }
+  const updateCurrentRoles = (roles: User["roles"]) => {
+    setUser((current) => (current ? { ...current, roles } : current));
+  };
   return (
-    <AuthContext.Provider value={{ user, notice, login, logout }}>
+    <AuthContext.Provider
+      value={{ user, notice, login, logout, updateCurrentRoles }}
+    >
       {children}
     </AuthContext.Provider>
   );

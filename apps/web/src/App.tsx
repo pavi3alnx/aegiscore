@@ -8,6 +8,9 @@ import { WorkspacePage } from "./features/dashboard/WorkspacePage";
 import { RequestListPage } from "./features/requests/RequestListPage";
 import { NewRequestPage } from "./features/requests/NewRequestPage";
 import { RequestDetailsPage } from "./features/requests/RequestDetailsPage";
+import { AdminDashboardPage } from "./features/admin/AdminDashboardPage";
+import { AdminUsersPage } from "./features/admin/AdminUsersPage";
+import { AdminAuditPage } from "./features/admin/AdminAuditPage";
 function Home() {
   const { user } = useAuth();
   return <Navigate replace to={user ? homeFor(user) : "/login"} />;
@@ -32,6 +35,12 @@ export function App() {
                 element={
                   r.path === "/requests/new" ? (
                     <NewRequestPage />
+                  ) : r.path === "/dashboard/admin" ? (
+                    <AdminDashboardPage />
+                  ) : r.path === "/admin/users" ? (
+                    <AdminUsersPage />
+                  ) : r.path === "/admin/audit" ? (
+                    <AdminAuditPage />
                   ) : ["/requests", "/dashboard/requester"].includes(r.path) ? (
                     <RequestListPage key={r.path} title={r.label} />
                   ) : ["/approvals", "/dashboard/approver"].includes(r.path) ? (
