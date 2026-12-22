@@ -345,7 +345,9 @@ test("request workflow, isolation and concurrency", async (t) => {
           const assigned = responses.map(
             (res) => res.body.request.assignments[0].approverId,
           );
-          assert.deepEqual(assigned, [ids[0], ids[1], ids[0]]);
+          // Promise scheduling can decide which request acquires the shared lock
+          // first; the serialized workload rule guarantees the same final balance.
+          assert.deepEqual(assigned.sort(), [ids[0], ids[0], ids[1]].sort());
           const replay = await submitRequest("9999", key).expect(201);
           assert.deepEqual(replay.body, responses[0].body);
         } finally {
