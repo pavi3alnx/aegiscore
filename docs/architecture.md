@@ -1,0 +1,52 @@
+# Architecture
+
+Use a single Express API and a React SPA backed by one PostgreSQL database. Keep this as a small monorepo without microservices, queues or a generic workflow engine. Prisma handles persistence; database constraints complement service authorization.
+
+## Modules
+
+| Module | Responsibility |
+| --- | --- |
+| Authentication | Future login, bcrypt verification, JWT issuance and verification |
+| Users and roles | Multiple roles per user; administrator role management |
+| Requests | Validate submission, ownership, amount and required stages |
+| Approvals | Stored assignments, active-stage inbox and decisions |
+| Audit | Append-only events and authorized history/filter queries |
+
+Routes validate inputs and invoke services. Services enforce permissions and workflow rules in database transactions. The frontend never determines authorization. Read current database roles when authorizing so role changes do not leave stale token privileges.
+
+## Workflow
+
+Submission creates a PENDING request, its assignments and a submission audit event atomically. Amount <= 10,000 requires stage 1; amount > 10,000 requires stages 1 and 2. Only the earliest undecided stage is actionable.
+
+| Current state | Action | New state |
+| --- | --- | --- |
+| No request | Submit | PENDING, active stage 1 |
+| PENDING | Approve stage 1 of two | PENDING, active stage 2 |
+| PENDING | Approve final stage | APPROVED |
+| PENDING | Reject active stage with reason | REJECTED |
+
+APPROVED and REJECTED are terminal. No editing, resubmission or cancellation is planned. Decision, request state update and audit event commit together. Lock the request row (or use equivalent conditional concurrency control) and recheck state inside the transaction; enforce one decision per assignment. Failed operations roll back without success events.
+
+Audit snapshots contain workflow state, including status and active stage, not whole user records or credentials. Capture actor, action, server timestamp, request ID, previous state and new state. Submission has null previous state. Expose no audit update/delete routes. Plan database permissions or a trigger to reject audit updates/deletes for the application runtime role; use a separate migration owner. This provides application append-only protection, not immunity from database-owner tampering.
+
+## Implementation assumptions
+
+- Submission explicitly selects eligible active approver IDs for each required stage; the API validates every supplied ID, active account status, current APPROVER membership, distinctness and exclusion of the requester. Frontend approver IDs are never trusted; only assigned approvers can decide their stages. Active status is represented by the proposed User is_active field. No random assignment. No reassignment flow in scope.
+- Access requests use the same amount-based workflow pending clarification of their amount meaning.
+- Amounts use decimal units, never floating-point arithmetic; proposed storage is decimal(18,2), with strictly positive amounts (amount > 0).
+- Only active-stage assignments appear in the pending inbox. Role removal can strand an assignment; operational handling needs clarification.
+- History is visible to the owner, any assigned approver with APPROVER role, or ADMIN. ADMIN does not gain decision powers automatically.
+
+## Frontend pages (planned)
+
+Login; my requests; new request (type, category, reason, amount, stage approvers); request detail/history; approval inbox and decision view; admin user-role management; admin audit filters. Shared layout supports combined roles. Client route guards improve navigation; API authorization remains authoritative.
+
+## Open questions
+
+Confirm access-request amount semantics, currency/precision; confirm requester-selected approvers versus administrator-maintained routing. Confirm history visibility, date-filter timezone, user provisioning and how role removal should handle pending assignments. These do not block the planning foundation.
+
+## Request history and audit filters
+
+Requests have separate category and reason fields and a server-recorded submitted_at timestamp. Request history returns request details, current status and active_stage (null when terminal), submitted_at, approval decisions and their rejection_reason when rejected. The original request reason remains distinct from a decision rejection_reason.
+
+Admin audit filters support category, stage, state and date together. Category comes from the associated request; stage is the event?s decision stage (null for submission), not the next active stage; state is the event?s new-state status; date uses the event timestamp.
