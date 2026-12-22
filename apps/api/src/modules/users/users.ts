@@ -56,6 +56,18 @@ export function userRoutes(db: PrismaClient) {
       );
     const names = roles as RoleName[];
     await db.$transaction(async (tx) => {
+      // All API role replacements share this transaction-scoped lock.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(73103, 1)`;
+      const caller = await tx.user.findFirst({
+        where: {
+          id: req.identity!.id,
+          isActive: true,
+          roles: { some: { role: { name: "ADMIN" } } },
+        },
+        select: { id: true },
+      });
+      if (!caller)
+        throw new ApiError(403, "FORBIDDEN", "Insufficient permissions");
       if (!(await tx.user.findUnique({ where: { id }, select: { id: true } })))
         throw new ApiError(404, "NOT_FOUND", "User not found");
       const records = await tx.role.findMany({
@@ -66,6 +78,19 @@ export function userRoutes(db: PrismaClient) {
           500,
           "ROLE_CONFIGURATION",
           "Role configuration unavailable",
+        );
+      const remaining = await tx.user.count({
+        where: {
+          isActive: true,
+          ...(names.includes("ADMIN") ? {} : { id: { not: id } }),
+          roles: { some: { role: { name: "ADMIN" } } },
+        },
+      });
+      if (remaining === 0)
+        throw new ApiError(
+          409,
+          "LAST_ACTIVE_ADMIN",
+          "At least one active administrator must remain",
         );
       await tx.userRole.deleteMany({ where: { userId: id } });
       await tx.userRole.createMany({
