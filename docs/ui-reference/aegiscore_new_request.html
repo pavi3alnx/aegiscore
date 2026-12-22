@@ -1,0 +1,327 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>New Request — AegisCore</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sidebar': '#343C50',
+        'on-sidebar': '#F8FAFC',
+        'sidebar-muted': '#CBD5E1',
+        'sidebar-hover': '#3F4860',
+        'primary-blue': '#5B8FC9',
+        'primary': '#276198',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EAF1FF',
+        'on-primary-container': '#003259',
+        'background': '#F3F5F9',
+        'on-background': '#1E293B',
+        'surface': '#FFFFFF',
+        'on-surface': '#1E293B',
+        'surface-subtle': '#F8FAFC',
+        'on-surface-subtle': '#475569',
+        'secondary-text': '#64748B',
+        'border': '#E2E8F0',
+        'border-strong': '#CBD5E1',
+        'approved': '#16A34A',
+        'approved-bg': '#DCFCE7',
+        'on-approved-bg': '#15803D',
+        'pending': '#D97706',
+        'pending-bg': '#FEF3C7',
+        'on-pending-bg': '#B45309',
+        'rejected': '#DC2626',
+        'rejected-bg': '#FEE2E2',
+        'on-rejected-bg': '#B91C1C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['26px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Left Sidebar (REQUESTER Role) -->
+    <aside class="w-64 min-h-[1024px] bg-sidebar text-on-sidebar shrink-0 hidden lg:flex flex-col justify-between border-r border-sidebar-hover" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-6 p-5">
+        <div class="flex items-center gap-3 px-2 py-1">
+          <div class="w-9 h-9 rounded bg-sidebar-hover flex items-center justify-center">
+            <svg class="w-5 h-5 text-primary-blue" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <path d="M9 12l2 2 4-4"></path>
+            </svg>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-headline text-title-md text-on-sidebar tracking-tight" data-design-text-token="title-md">AegisCore</span>
+            <span class="font-body text-label-sm text-sidebar-muted" data-design-text-token="label-sm">Requester Portal</span>
+          </div>
+        </div>
+
+        <nav aria-label="Primary" class="flex flex-col gap-1">
+          <a href="../requester-dashboard/RequesterDashboard.html" class="flex items-center gap-3 px-3 py-2.5 rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
+            <span data-design-text-token="label-lg">Dashboard</span>
+          </a>
+          <a href="../requester-dashboard/RequesterDashboard.html#my-requests" class="flex items-center gap-3 px-3 py-2.5 rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">assignment</span>
+            <span data-design-text-token="label-lg">My Requests</span>
+          </a>
+          <a href="../new-request/NewRequest.html" aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded bg-sidebar-hover text-on-sidebar font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px] text-primary-blue" aria-hidden="true">add_circle</span>
+            <span data-design-text-token="label-lg">New Request</span>
+          </a>
+          <a href="#profile" class="flex items-center gap-3 px-3 py-2.5 rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>
+            <span data-design-text-token="label-lg">Profile</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-4 border-t border-sidebar-hover">
+        <div class="flex items-center gap-3 px-2 py-2 rounded">
+          <div class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-sm shrink-0">MV</div>
+          <div class="flex flex-col min-w-0">
+            <span class="font-label text-label-lg text-on-sidebar truncate" data-design-text-token="label-lg">Marcus Vance</span>
+            <span class="font-body text-label-sm text-sidebar-muted truncate" data-design-text-token="label-sm">REQUESTER</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="h-16 bg-surface border-b border-border px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
+        <div class="flex items-center gap-4 flex-1">
+          <button type="button" aria-label="Toggle navigation" class="w-9 h-9 rounded flex items-center justify-center text-secondary-text hover:text-on-surface hover:bg-surface-subtle">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu_open</span>
+          </button>
+          <div class="relative max-w-md w-full hidden sm:block">
+            <span class="material-symbols-outlined text-[18px] text-secondary-text absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
+            <input type="search" placeholder="Search requests or policies..." class="w-full pl-9 pr-3 py-2 bg-surface-subtle border border-border rounded text-body-sm text-on-surface placeholder:text-secondary-text focus:outline-none focus:border-primary-blue focus:ring-1 focus:ring-primary-blue">
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button type="button" aria-label="Notifications" class="relative w-9 h-9 rounded flex items-center justify-center text-secondary-text hover:text-on-surface hover:bg-surface-subtle">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+          </button>
+          <div class="h-6 w-px bg-border" aria-hidden="true"></div>
+          <button type="button" class="flex items-center gap-2.5 px-2 py-1.5 rounded hover:bg-surface-subtle">
+            <div class="w-8 h-8 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-label text-label-sm">MV</div>
+            <div class="hidden md:flex flex-col items-start">
+              <span class="font-label text-label-sm text-on-surface" data-design-text-token="label-sm">Marcus Vance</span>
+              <span class="font-body text-label-sm text-secondary-text" data-design-text-token="label-sm">Cloud Engineering</span>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-secondary-text" aria-hidden="true">expand_more</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-6 lg:p-8 max-w-7xl w-full mx-auto flex flex-col gap-6">
+        <div class="flex flex-col gap-1">
+          <h1 class="font-headline text-headline-lg text-on-background" data-design-text-token="headline-lg">New Request</h1>
+          <p class="font-body text-body-md text-on-surface-subtle" data-design-text-token="body-md">Submit an expense or access request for policy-compliant multi-stage approval.</p>
+        </div>
+
+        <!-- Submission Confirmation Banner (hidden until submit) -->
+        <div id="submission-confirmation" hidden class="bg-approved-bg border border-approved rounded-lg p-5 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-start gap-3">
+            <span class="material-symbols-outlined text-[22px] text-on-approved-bg mt-0.5" aria-hidden="true">check_circle</span>
+            <div class="flex flex-col gap-1">
+              <h2 class="font-title text-title-md text-on-approved-bg" data-design-text-token="title-md">Request Submitted — <span class="font-mono">REQ-2026-0849</span></h2>
+              <p class="font-body text-body-sm text-on-approved-bg" data-design-text-token="body-sm">Routed to Stage 1 Approver (David Park). Audit record created at submission timestamp.</p>
+            </div>
+          </div>
+          <a href="../request-details/RequestDetails.html" class="px-4 py-2 bg-surface text-on-approved-bg border border-approved rounded font-label text-label-sm hover:bg-surface-subtle">View Request Details</a>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          <!-- Request Form -->
+          <form id="new-request-form" class="lg:col-span-2 bg-surface border border-border rounded-lg p-6 shadow-sm flex flex-col gap-6" onsubmit="event.preventDefault(); document.getElementById(&#39;submission-confirmation&#39;).hidden = false; window.scrollTo({top: 0, behavior: &#39;smooth&#39;});">
+            <!-- Request Type -->
+            <fieldset class="flex flex-col gap-2">
+              <legend class="font-label text-label-lg text-on-surface mb-1" data-design-text-token="label-lg">Request Type</legend>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="flex items-center gap-3 p-3.5 rounded border border-primary-blue bg-primary-container cursor-pointer">
+                  <input type="radio" name="requestType" value="EXPENSE" checked class="text-primary focus:ring-primary-blue">
+                  <div class="flex flex-col">
+                    <span class="font-label text-label-lg text-on-primary-container" data-design-text-token="label-lg">EXPENSE</span>
+                    <span class="font-body text-body-sm text-on-primary-container" data-design-text-token="body-sm">Software, hardware, or vendor spend</span>
+                  </div>
+                </label>
+                <label class="flex items-center gap-3 p-3.5 rounded border border-border bg-surface hover:bg-surface-subtle cursor-pointer">
+                  <input type="radio" name="requestType" value="ACCESS" class="text-primary focus:ring-primary-blue">
+                  <div class="flex flex-col">
+                    <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">ACCESS</span>
+                    <span class="font-body text-body-sm text-secondary-text" data-design-text-token="body-sm">Production systems or role permissions</span>
+                  </div>
+                </label>
+              </div>
+            </fieldset>
+
+            <!-- Category + Amount -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <label class="flex flex-col gap-1.5">
+                <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Category</span>
+                <select class="w-full px-3.5 py-2.5 bg-surface border border-border rounded text-body-md text-on-surface focus:outline-none focus:border-primary-blue focus:ring-1 focus:ring-primary-blue">
+                  <option>Security &amp; Compliance Software</option>
+                  <option>Cloud Infrastructure</option>
+                  <option>Hardware &amp; Workstations</option>
+                  <option>Production IAM Access</option>
+                </select>
+              </label>
+
+              <label class="flex flex-col gap-1.5">
+                <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Amount (USD)</span>
+                <input id="amount-input" type="number" min="0" step="100" value="14500" class="w-full px-3.5 py-2.5 bg-surface border border-border rounded text-body-md text-on-surface tabular-nums focus:outline-none focus:border-primary-blue focus:ring-1 focus:ring-primary-blue">
+              </label>
+            </div>
+
+            <!-- Reason -->
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Business Justification / Reason</span>
+              <textarea rows="3" required placeholder="Describe the operational need, vendor or system scope, and budget alignment..." class="w-full px-3.5 py-2.5 bg-surface border border-border rounded text-body-md text-on-surface placeholder:text-secondary-text focus:outline-none focus:border-primary-blue focus:ring-1 focus:ring-primary-blue">Annual enterprise SOC2 continuous monitoring &amp; vulnerability scanner license renewal for production clusters.</textarea>
+            </label>
+
+            <!-- Approver Selection -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2 border-t border-border">
+              <label class="flex flex-col gap-1.5">
+                <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Stage 1 Approver</span>
+                <select id="stage1-select" class="w-full px-3.5 py-2.5 bg-surface border border-border rounded text-body-md text-on-surface focus:outline-none focus:border-primary-blue focus:ring-1 focus:ring-primary-blue">
+                  <option value="david">David Park — Engineering Director</option>
+                  <option value="sarah">Sarah Chen — VP of Finance</option>
+                  <option value="elena">Elena Rostova — Head of Security</option>
+                </select>
+                <span class="font-body text-label-sm text-secondary-text" data-design-text-token="label-sm">Self-approval is blocked by policy.</span>
+              </label>
+
+              <label id="stage2-wrapper" class="flex flex-col gap-1.5">
+                <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Stage 2 Approver <span class="text-on-pending-bg font-label text-label-sm">(Required &gt; $10,000)</span></span>
+                <select id="stage2-select" class="w-full px-3.5 py-2.5 bg-surface border border-border rounded text-body-md text-on-surface focus:outline-none focus:border-primary-blue focus:ring-1 focus:ring-primary-blue">
+                  <option value="sarah">Sarah Chen — VP of Finance</option>
+                  <option value="elena">Elena Rostova — Head of Security</option>
+                  <option value="david">David Park — Engineering Director</option>
+                </select>
+                <span class="font-body text-label-sm text-secondary-text" data-design-text-token="label-sm">Must be distinct from Stage 1 Approver.</span>
+              </label>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-4 border-t border-border">
+              <a href="../requester-dashboard/RequesterDashboard.html" class="px-4 py-2.5 bg-surface text-on-surface border border-border rounded font-label text-label-lg hover:bg-surface-subtle">Cancel</a>
+              <button type="submit" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-on-primary rounded font-label text-label-lg hover:bg-primary-blue transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+                <span data-design-text-token="label-lg">Submit Request</span>
+              </button>
+            </div>
+          </form>
+
+          <!-- Helpful Workflow Information Panel -->
+          <aside class="bg-surface border border-border rounded-lg p-6 shadow-sm flex flex-col gap-5">
+            <div class="flex items-center gap-2.5">
+              <span class="material-symbols-outlined text-[20px] text-primary-blue" aria-hidden="true">policy</span>
+              <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Approval Policy Rules</h2>
+            </div>
+
+            <div class="flex flex-col gap-3">
+              <div class="p-3.5 rounded bg-surface-subtle border border-border flex flex-col gap-1">
+                <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Standard Tier (≤ $10,000)</span>
+                <p class="font-body text-body-sm text-secondary-text" data-design-text-token="body-sm">Amount at or below $10,000 requires one approval (Stage 1 only).</p>
+              </div>
+              <div class="p-3.5 rounded bg-primary-container border border-primary-blue flex flex-col gap-1">
+                <span class="font-label text-label-lg text-on-primary-container" data-design-text-token="label-lg">Executive Tier (&gt; $10,000)</span>
+                <p class="font-body text-body-sm text-on-primary-container" data-design-text-token="body-sm">Amount above $10,000 requires two distinct approvers (Stage 1 &amp; Stage 2).</p>
+              </div>
+            </div>
+
+            <ul class="flex flex-col gap-2.5 pt-2 border-t border-border font-body text-body-sm text-secondary-text">
+              <li class="flex items-start gap-2">
+                <span class="material-symbols-outlined text-[16px] text-primary-blue mt-0.5" aria-hidden="true">verified_user</span>
+                <span>Requesters cannot approve their own submissions.</span>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="material-symbols-outlined text-[16px] text-primary-blue mt-0.5" aria-hidden="true">verified_user</span>
+                <span>Stage 1 approver cannot complete Stage 2 verification.</span>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="material-symbols-outlined text-[16px] text-primary-blue mt-0.5" aria-hidden="true">history</span>
+                <span>Every submission and decision is written to the immutable audit log.</span>
+              </li>
+            </ul>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const amountInput = document.getElementById('amount-input');
+    const stage2Wrapper = document.getElementById('stage2-wrapper');
+    amountInput.addEventListener('input', () => {
+      const val = parseFloat(amountInput.value || '0');
+      stage2Wrapper.hidden = val <= 10000;
+    });
+  </script>
+
+
+</body></html>

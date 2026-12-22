@@ -1,0 +1,214 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In — AegisCore</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sidebar': '#343C50',
+        'on-sidebar': '#F8FAFC',
+        'sidebar-muted': '#CBD5E1',
+        'sidebar-hover': '#3F4860',
+        'primary-blue': '#5B8FC9',
+        'primary': '#276198',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EAF1FF',
+        'on-primary-container': '#003259',
+        'background': '#F3F5F9',
+        'on-background': '#1E293B',
+        'surface': '#FFFFFF',
+        'on-surface': '#1E293B',
+        'surface-subtle': '#F8FAFC',
+        'on-surface-subtle': '#475569',
+        'secondary-text': '#64748B',
+        'border': '#E2E8F0',
+        'border-strong': '#CBD5E1',
+        'approved': '#16A34A',
+        'approved-bg': '#DCFCE7',
+        'on-approved-bg': '#15803D',
+        'pending': '#D97706',
+        'pending-bg': '#FEF3C7',
+        'on-pending-bg': '#B45309',
+        'rejected': '#DC2626',
+        'rejected-bg': '#FEE2E2',
+        'on-rejected-bg': '#B91C1C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['26px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .bg-grid-pattern {
+      background-image: linear-gradient(to right, rgba(226, 232, 240, 0.55) 1px, transparent 1px),
+                        linear-gradient(to bottom, rgba(226, 232, 240, 0.55) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[1024px] w-full bg-grid-pattern flex flex-col justify-between p-6 lg:p-10" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Top Brand Bar -->
+    <header class="max-w-6xl w-full mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded bg-sidebar flex items-center justify-center shadow-sm">
+          <svg class="w-5 h-5 text-primary-blue" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            <path d="M9 12l2 2 4-4"></path>
+          </svg>
+        </div>
+        <div class="flex flex-col">
+          <span class="font-headline text-title-md text-on-background tracking-tight" data-design-text-token="title-md">AegisCore</span>
+          <span class="font-body text-label-sm text-on-surface-subtle" data-design-text-token="label-sm">Approval &amp; Audit Management</span>
+        </div>
+      </div>
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface border border-border font-label text-label-sm text-secondary-text">
+        <span class="w-2 h-2 rounded-full bg-approved" aria-hidden="true"></span>
+        <span data-design-text-token="label-sm">SOC2 Type II Verified</span>
+      </span>
+    </header>
+
+    <!-- Centered Auth Card -->
+    <main class="w-full max-w-md mx-auto">
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-lg p-8 shadow-sm flex flex-col gap-6">
+        <div class="flex flex-col gap-2">
+          <h1 class="font-headline text-headline-lg text-on-surface" data-design-text-token="headline-lg">Welcome back</h1>
+          <p class="font-body text-body-md text-secondary-text text-pretty" data-design-text-token="body-md">
+            Sign in to review pending approvals, submit requests, or inspect immutable audit logs.
+          </p>
+        </div>
+
+        <form id="login-form" class="flex flex-col gap-5" onsubmit="event.preventDefault(); document.getElementById(&#39;login-notice&#39;).hidden = false;">
+          <!-- Email -->
+          <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-1.5">
+            <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Work Email</span>
+            <div class="relative">
+              <span class="material-symbols-outlined text-[18px] text-secondary-text absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true">mail</span>
+              <input type="email" required value="elena.rostova@aegiscore.io" placeholder="name@company.com" inputmode="email" class="w-full pl-10 pr-3.5 py-2.5 bg-surface border border-border rounded text-body-md text-on-surface placeholder:text-secondary-text focus:outline-none focus:border-primary-blue focus:ring-1 focus:ring-primary-blue">
+            </div>
+          </label>
+
+          <!-- Password with Show/Hide -->
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between">
+              <label for="password-input" class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Password</label>
+              <a href="#reset" class="font-label text-label-sm text-primary hover:underline" data-design-text-token="label-sm">Forgot password?</a>
+            </div>
+            <div class="relative">
+              <span class="material-symbols-outlined text-[18px] text-secondary-text absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true">lock</span>
+              <input id="password-input" type="password" required value="Enterprise#2026" placeholder="Enter your password" class="w-full pl-10 pr-11 py-2.5 bg-surface border border-border rounded text-body-md text-on-surface placeholder:text-secondary-text focus:outline-none focus:border-primary-blue focus:ring-1 focus:ring-primary-blue">
+              <button type="button" id="toggle-password" aria-label="Show password" class="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded flex items-center justify-center text-secondary-text hover:text-on-surface hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-blue">
+                <span id="toggle-password-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Remember me -->
+          <div class="flex items-center justify-between">
+            <label class="inline-flex items-center gap-2.5 cursor-pointer">
+              <input type="checkbox" checked class="w-4 h-4 rounded border-border text-primary focus:ring-primary-blue">
+              <span class="font-body text-body-sm text-on-surface" data-design-text-token="body-sm">Remember this device for 30 days</span>
+            </label>
+          </div>
+
+          <div id="login-notice" hidden class="px-3.5 py-2.5 rounded bg-approved-bg text-on-approved-bg font-body text-body-sm flex items-center gap-2">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>
+            <span data-design-text-token="body-sm">Credentials verified. Redirecting to Admin Dashboard...</span>
+          </div>
+
+          <!-- Sign in button -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-on-primary rounded font-label text-label-lg hover:bg-primary-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-blue focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg">Sign In to AegisCore</span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+          </button>
+        </form>
+
+        <div class="pt-4 border-t border-border flex items-center justify-between text-secondary-text">
+          <span class="font-body text-label-sm" data-design-text-token="label-sm">Secure Decisions. Accountable Actions.</span>
+          <span class="font-mono text-mono-sm" data-design-text-token="mono-sm">v2.4.0</span>
+        </div>
+      </article>
+    </main>
+
+    <footer class="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-4 text-on-surface-subtle">
+      <p class="font-body text-body-sm" data-design-text-token="body-sm">© 2026 AegisCore Enterprise Systems. All actions are logged.</p>
+      <div class="flex items-center gap-6">
+        <a href="#security" class="font-body text-body-sm hover:text-on-background">Security Policy</a>
+        <a href="#compliance" class="font-body text-body-sm hover:text-on-background">Audit Compliance</a>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const pwdInput = document.getElementById('password-input');
+    const toggleBtn = document.getElementById('toggle-password');
+    const toggleIcon = document.getElementById('toggle-password-icon');
+    toggleBtn.addEventListener('click', () => {
+      const isPassword = pwdInput.type === 'password';
+      pwdInput.type = isPassword ? 'text' : 'password';
+      toggleIcon.textContent = isPassword ? 'visibility_off' : 'visibility';
+      toggleBtn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
+    });
+  </script>
+
+
+</body></html>

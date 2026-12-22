@@ -4,7 +4,7 @@ Enterprise Approval Workflow & Audit Management System for a five-day individual
 
 ## Current status
 
-Task 01 reviewed. Task 02 adds the Prisma/PostgreSQL data layer, initial migration, reusable client, development seed and database integration checks. Task 03 adds login, JWT verification, database-backed role authorization and administrator role management. Task 04 implements request submission, assigned approval inbox, sequential decisions and requester history. Frontend features are not implemented.
+Task 01 reviewed. Task 02 adds the Prisma/PostgreSQL data layer, initial migration, reusable client, development seed and database integration checks. Task 03 adds login, JWT verification, database-backed role authorization and administrator role management. Task 04 implements request submission, assigned approval inbox, sequential decisions and requester history. Task 05 adds the React frontend foundation, login, protected role routes and shared responsive UI. Full business dashboards are not implemented.
 
 ## Proposed stack
 
@@ -74,4 +74,30 @@ Optional Idempotency-Key on submission prevents duplicate requests: identical no
 
 Removing APPROVER returns 409 PENDING_APPROVAL_ASSIGNMENTS while any undecided assignment belongs to a PENDING request, including waiting stage two. Submission, decisions and role changes share a database transaction lock to prevent races; last-admin protection remains.
 
-Run npm run test:hardening alongside the existing suites on isolated seeded databases. Migration 20261222040000_submission_idempotency adds durable receipts. No new dependency or environment variable. Receipt storage grows until a future explicit retention policy; the coarse lock limits write throughput. No Task 05 work.
+Run npm run test:hardening alongside the existing suites on isolated seeded databases. Migration 20261222040000_submission_idempotency adds durable receipts. No new dependency or environment variable was added by that backend task. Receipt storage grows until a future explicit retention policy; the coarse lock limits write throughput.
+
+## Frontend foundation (Task 05)
+
+The eight original Stitch designs are preserved unchanged in docs/ui-reference as visual references, not executable production pages. React recreates the slate sidebar, soft blue accents, white cards and workspace layout. Unsupported certification, notifications, remember-device and password-reset claims/actions are omitted. No fictional users, request records or statistics are presented as live data.
+
+Requires Node.js 22.19+ (verified with 22.19). In apps/web:
+
+```powershell
+npm ci
+Copy-Item .env.example .env
+npm run dev
+npm run typecheck
+npm run build
+npm run test
+npm run format:check
+```
+
+The development server binds to http://127.0.0.1:5173. Start the existing API separately following the backend instructions. VITE_API_BASE_URL defaults to /api/v1; it is public configuration, never a secret. API_PROXY_TARGET defaults to http://127.0.0.1:3000 and configures only Vite's development proxy. No backend/CORS changes were made. Production hosting must serve the SPA with history fallback and reverse-proxy /api to the backend under the same origin; the Vite development proxy does not run in production. npm run preview serves the built UI only and needs an external API proxy for authentication. No lint script is currently configured.
+
+Authentication calls the actual POST /auth/login, GET /users/me and POST /auth/logout contracts. The backend returns a bearer JWT in JSON and does not support HttpOnly-cookie authentication. Tokens stay in module memory only, never localStorage/sessionStorage, cookies or URLs. Refresh/closing the page loses the session and requires login again. Successful logout revokes the token before clearing memory; a network/server failure displays retry feedback without claiming revocation. A protected-request 401 clears the session, and expiry triggers a sign-in prompt. Use HTTPS in deployment and treat XSS prevention as essential even with memory-only tokens. No refresh flow or cookie contract is invented.
+
+Use the existing development seed accounts: requester@aegiscore.example (REQUESTER), approver-one@aegiscore.example or approver-two@aegiscore.example (APPROVER), and admin@aegiscore.example (ADMIN + REQUESTER). Enter the development-only SEED_PASSWORD used when seeding that database. No credentials are prefilled or embedded. Role priority for the initial redirect is ADMIN, then APPROVER, then REQUESTER; multi-role users can navigate all granted workspaces. Users without assigned roles can access their profile. API roles remain authoritative; route guards and hidden sidebar links are only UI controls.
+
+Frontend structure: components/ui holds buttons, inputs, cards, badges, dialog, KPI/table and feedback states; components/layout holds the responsive sidebar/header shell; features/auth manages login and memory sessions; features/dashboard holds role-aware foundation pages; services centralizes typed API/auth requests; routes defines permissions and guards; types and styles hold shared contracts/theme. All business routes are labelled foundation placeholders. My Requests, New Request, Approval Inbox, Approval History, Admin Requests, Audit Logs, User Management and Settings are prepared layouts without business API calls. Only authentication and profile are integrated in Task 05; full dashboards/forms belong to later tasks. Policy text retains positive amounts for EXPENSE and ACCESS and the <=10,000 single-stage / >10,000 distinct two-stage threshold.
+
+Tests use explicit mocked API fixtures under Vitest/Testing Library for form validation, login success/errors, token rejection, anonymous/forbidden routes, role navigation, logout and reusable components. They do not prove browser layout fidelity. Browser visual verification requires an available browser host; it was unavailable in this session. Desktop/tablet/mobile responsive classes, accessible labels, keyboard focus, skip navigation and horizontal table scrolling are implemented, but real-device and screen-reader testing remain outstanding. Backend dependency advisories remain outside this frontend task.
