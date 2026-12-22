@@ -4,7 +4,7 @@ Enterprise Approval Workflow & Audit Management System for a five-day individual
 
 ## Current status
 
-Task 01 reviewed. Task 02 adds the Prisma/PostgreSQL data layer, initial migration, reusable client, development seed and database integration checks. Task 03 adds login, JWT verification, database-backed role authorization and administrator role management. Task 04 implements request submission, assigned approval inbox, sequential decisions and requester history. Task 05 adds the React frontend foundation, login, protected role routes and shared responsive UI. Full business dashboards are not implemented.
+Task 01 reviewed. Task 02 adds the Prisma/PostgreSQL data layer, migration history, reusable client, development seed and database integration checks. Task 03 adds login, JWT verification, database-backed role authorization and administrator role management. Task 04 implements request submission, automatic least-loaded assignment, sequential decisions and requester history. Task 05 adds the React frontend foundation. Task 06 connects requester/approver workflows. Combined Tasks 07/08 add the live admin overview, user role management, filtered audit log and focused authorization/feature coverage.
 
 ## Proposed stack
 
@@ -44,7 +44,7 @@ Development seed emails: admin@aegiscore.example (ADMIN + REQUESTER), requester@
 
 POST /api/v1/auth/login with email/password returns a short-lived bearer access token and safe user fields. Send Authorization: Bearer <token> to protected endpoints. Keep tokens in client memory, never URLs or logs; discard them on logout. POST /api/v1/auth/logout revokes the presented token persistently; tokens require login after expiry and have no refresh flow. Active status and roles are reloaded from PostgreSQL on each protected request. No registration endpoint exists.
 
-Login is limited to 20 attempts per IP per 15 minutes using an in-memory limiter. Proxy trust is disabled; deployments behind proxies require deliberate trusted-proxy configuration and a shared limiter for multiple instances. Existing 14 dependency advisories remain unresolved. Database owner/runtime-role separation and TLS deployment are not verified here.
+Login is limited to 20 attempts per IP per 15 minutes using an in-memory limiter. Proxy trust is disabled; deployments behind proxies require deliberate trusted-proxy configuration and a shared limiter for multiple instances. Current `npm audit --json` checks report zero advisories in both API and web dependency trees. Database owner/runtime-role separation and TLS deployment are not verified here.
 
 ## Task 03 hardening
 
@@ -100,4 +100,10 @@ Use the existing development seed accounts: requester@aegiscore.example (REQUEST
 
 Frontend structure: components/ui holds shared controls and feedback states; components/layout holds the responsive shell; features/auth manages in-memory login sessions; features/requests implements requester and approver workflows; services centralizes typed API requests; routes defines permissions and guards. Task 06 connects My Requests and Approval Inbox to the authenticated API, adds request submission and authorized request history, and supports confirmed approval and rejection. Amounts remain decimal strings; <=10,000 uses one approval stage and >10,000 uses two distinct approvers. The server assigns eligible approvers and remains authoritative.
 
-Tests use explicit mocked API fixtures under Vitest/Testing Library for login, route permissions, request form validation, thresholds, idempotent retry, history, decision confirmations, version headers and decision errors. Backend workflow tests also cover eligible-approver listing, authorization and pagination. Tests do not prove browser layout fidelity; real-device and screen-reader testing remain outstanding. Admin dashboards, audit search and user management remain for Task 07. Backend dependency advisories remain unresolved.
+Tests use explicit mocked API fixtures under Vitest/Testing Library for login, route permissions, request form validation, thresholds, idempotent retry, history, decision confirmations, version headers and decision errors. Backend workflow tests also cover eligible-approver selection, authorization and pagination. Tests do not prove browser layout fidelity; real-device and screen-reader testing remain outstanding.
+
+## Admin dashboard and security (Tasks 07/08)
+
+Admins can view database-backed request totals by status and active-user count, review users with their active state and roles, and replace role sets through the existing protected API. User pagination and the server's pending-assignment and last-active-admin guards remain in effect. The audit page queries append-only request events with category, acted-on approval stage, event-state and UTC date/date-range filters. Only ADMIN can call the admin overview, user-management and audit APIs; frontend route guards are additional navigation controls, not the security boundary.
+
+No audit schema migration was added. Existing audit rows require a request reference, so successful role replacements are not represented in request audit history; a general administrative event model would need a separate design. Role changes still preserve transactional authorization, pending-assignment and last-active-admin protections. Admin overview and audit workflows have focused frontend tests; backend authorization and audit-filter checks are part of the authentication integration suite. Run `npm run test:auth` in `apps/api` against a dedicated seeded test database, and `npm run test` in `apps/web` for the frontend workflows.

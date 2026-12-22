@@ -161,6 +161,71 @@ test("authentication and database-backed authorization", async (t) => {
           .auth(adminToken, { type: "bearer" })
           .expect(200);
         assert(!JSON.stringify(users.body).includes("passwordHash"));
+        assert.equal(typeof users.body.users[0].isActive, "boolean");
+        await request(app).get("/api/v1/admin/overview").expect(401);
+        await request(app).get("/api/v1/audit").expect(401);
+        for (const token of [requesterToken, approverToken]) {
+          await request(app)
+            .get("/api/v1/admin/overview")
+            .auth(token, { type: "bearer" })
+            .expect(403);
+          await request(app)
+            .get("/api/v1/audit")
+            .auth(token, { type: "bearer" })
+            .expect(403);
+        }
+        const overview = await request(app)
+          .get("/api/v1/admin/overview")
+          .auth(adminToken, { type: "bearer" })
+          .expect(200);
+        assert.equal(overview.body.totalRequests, await prisma.request.count());
+        assert.equal(
+          overview.body.pendingRequests,
+          await prisma.request.count({ where: { status: "PENDING" } }),
+        );
+        assert.equal(
+          overview.body.activeUsers,
+          await prisma.user.count({ where: { isActive: true } }),
+        );
+        const auditFixture = await prisma.auditEvent.findFirstOrThrow({
+          where: { stage: { not: null } },
+          include: { request: true },
+          orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+        });
+        const eventState = auditFixture.newState as { status?: string };
+        const eventDate = auditFixture.occurredAt.toISOString().slice(0, 10);
+        const filtered = await request(app)
+          .get(
+            `/api/v1/audit?category=${encodeURIComponent(auditFixture.request.category)}&stage=${auditFixture.stage}&state=${eventState.status}&date=${eventDate}`,
+          )
+          .auth(adminToken, { type: "bearer" })
+          .expect(200);
+        assert(
+          filtered.body.events.some(
+            (event: { id: string }) => event.id === auditFixture.id,
+          ),
+        );
+        const dateRange = await request(app)
+          .get(`/api/v1/audit?from=${eventDate}&to=${eventDate}`)
+          .auth(adminToken, { type: "bearer" })
+          .expect(200);
+        assert(
+          dateRange.body.events.some(
+            (event: { id: string }) => event.id === auditFixture.id,
+          ),
+        );
+        await request(app)
+          .get("/api/v1/audit?stage=3")
+          .auth(adminToken, { type: "bearer" })
+          .expect(400);
+        await request(app)
+          .get("/api/v1/audit?from=2026-03-03&to=2026-03-02")
+          .auth(adminToken, { type: "bearer" })
+          .expect(400);
+        await request(app)
+          .get("/api/v1/audit?from=2026-03-02")
+          .auth(adminToken, { type: "bearer" })
+          .expect(400);
       },
     );
     await t.test(

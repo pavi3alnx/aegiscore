@@ -31,25 +31,25 @@ Audit snapshots contain workflow state, including status and active stage, not w
 
 ## Implementation assumptions
 
-- Submission explicitly selects eligible active approver IDs for each required stage; the API validates every supplied ID, active account status, current APPROVER membership, distinctness and exclusion of the requester. Frontend approver IDs are never trusted; only assigned approvers can decide their stages. Active status is represented by the proposed User is_active field. No random assignment. No reassignment flow in scope.
-- Access requests use the same amount-based workflow pending clarification of their amount meaning.
-- Amounts use decimal units, never floating-point arithmetic; proposed storage is decimal(18,2), with strictly positive amounts (amount > 0).
+- Submission contains request type, category, amount and reason only. The API automatically assigns active APPROVER users using the least-loaded strategy, counting undecided assignments on PENDING requests including waiting later stages. Candidates tie-break by ascending stable user ID; two-stage requests receive distinct approvers and exclude the requester. Only assigned approvers can decide their active stages. No reassignment flow is in scope.
+- ACCESS requests use the same positive amount threshold as EXPENSE requests; this is an implementation assumption because no separate access amount semantics were prescribed.
+- Amounts use decimal units, never floating-point arithmetic; persistence uses decimal(18,2), with strictly positive amounts (amount > 0).
 - Only active-stage assignments appear in the pending inbox. APPROVER removal is rejected while any undecided assignment belongs to a PENDING request.
 - History is visible to the owner, any assigned approver with APPROVER role, or ADMIN. ADMIN does not gain decision powers automatically.
 
-## Frontend pages (planned)
+## Frontend pages
 
-Login; my requests; new request (type, category, reason, amount, stage approvers); request detail/history; approval inbox and decision view; admin user-role management; admin audit filters. Shared layout supports combined roles. Client route guards improve navigation; API authorization remains authoritative.
+Login, requester history and submission, request detail/history, approver inbox and decisions, admin overview, admin user-role management and admin audit filters are implemented with the shared responsive layout. Admin statistics and audit entries come from protected APIs. Client route guards improve navigation; API authorization remains authoritative.
 
 ## Open questions
 
-Confirm access-request amount semantics, currency/precision; confirm requester-selected approvers versus administrator-maintained routing. Confirm history visibility, date-filter timezone, user provisioning and future reassignment policy for pending assignments. These do not block the planning foundation.
+ACCESS uses the shared positive Decimal(18,2) amount threshold as an implementation assumption because no separate access amount semantics were prescribed. User provisioning and future reassignment of pending assignments remain out of scope. Audit date filters use UTC calendar days.
 
 ## Request history and audit filters
 
 Requests have separate category and reason fields and a server-recorded submitted_at timestamp. Request history returns request details, current status and active_stage (null when terminal), submitted_at, approval decisions and their rejection_reason when rejected. The original request reason remains distinct from a decision rejection_reason.
 
-Admin audit filters support category, stage, state and date together. Category comes from the associated request; stage is the event?s decision stage (null for submission), not the next active stage; state is the event?s new-state status; date uses the event timestamp.
+Admin audit filters support category, stage, state and date together. Category comes from the associated request; stage is the event's decision stage (null for submission), not the next active stage; state is the event's new-state status; date uses the event timestamp. Exact UTC day or inclusive UTC date range is supported. Role replacement is not in this request-audit model because AuditEvent requires a request reference; general administrative events need a separate model decision.
 
 ## Task 04 implementation
 
