@@ -21,7 +21,7 @@ erDiagram
 | Request / requests | id UUID PK, reference unique (database-generated), version integer default 1, requester_id FK, type EXPENSE/ACCESS, category, reason, amount decimal(18,2), status PENDING/APPROVED/REJECTED, required_stages, active_stage nullable, submitted_at, updated_at |
 | ApprovalAssignment / approval_assignments | id PK, request_id FK, stage, approver_id FK; unique(request_id, stage), unique(request_id, approver_id) |
 | ApprovalDecision / approval_decisions | id PK, assignment_id unique FK, actor_id FK, stage, outcome APPROVED/REJECTED, rejection_reason nullable, decided_at |
-| AuditEvent / audit_events | id PK, actor_id FK, action REQUEST_SUBMITTED/STAGE_APPROVED/REQUEST_REJECTED, occurred_at, stage nullable, request_id FK, previous_state JSON nullable, new_state JSON |
+| AuditEvent / audit_events | id PK, actor_id FK, action REQUEST_SUBMITTED/STAGE_APPROVED/APPROVAL_GRANTED/APPROVAL_STAGE_ADVANCED/REQUEST_APPROVED/REQUEST_REJECTED, occurred_at, stage nullable, request_id FK, previous_state JSON nullable, new_state JSON |
 
 Supporting join and assignment tables provide multiple roles and explicit stage ownership. Use UUID identifiers for entity tables; UserRole uses a composite key of its user and role UUIDs. Map Prisma models and fields to plural snake_case tables and snake_case columns. Enum values use UPPER_SNAKE_CASE.
 
@@ -43,4 +43,6 @@ Request UUID remains the internal primary key. `reference` is a unique, non-null
 
 The new additive migration backfills existing requests with references using the migration's UTC year and version 1 without changing UUIDs or submission timestamps. Seed omits both fields on creation and preserves existing fixture values on repeats. The initial migration, constraints and audit triggers are unchanged.
 
-`version` maps to PostgreSQL `version`, an integer NOT NULL DEFAULT 1. Future optimistic concurrency control can update a request only where both id and the previously read version match, incrementing version atomically in the same transaction as decision and audit writes. A zero-row update indicates a stale request. This task adds the field only; no approval services or automatic version increments are implemented.
+`version` maps to PostgreSQL `version`, an integer NOT NULL DEFAULT 1. Future optimistic concurrency control can update a request only where both id and the previously read version match, incrementing version atomically in the same transaction as decision and audit writes. A zero-row update indicates a stale request. Task 02 added the field; Task 04 now increments it once per committed decision using a version precondition and row lock.
+
+Task 04 adds only AuditAction enum values and extends the audit stage CHECK through a new migration. Existing rows, references, constraints, append-only triggers and legacy STAGE_APPROVED values are retained. No workflow tables are recreated. Decision request bodies use APPROVE/REJECT, mapped to the existing persisted APPROVED/REJECTED outcomes.

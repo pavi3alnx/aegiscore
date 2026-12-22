@@ -1,6 +1,6 @@
 # API plan
 
-All paths use `/api/v1`. JSON request/response bodies; authenticated routes use a verified bearer JWT. Validate IDs, enum values, strings and pagination. Decimal amounts travel as strings, must be strictly positive, and use decimal(18,2) precision and decimal arithmetic without floating-point calculations. Task 03 implements POST /auth/logout, POST /auth/login, GET /users/me, GET /users and PUT /users/:id/roles. All request, approval, approver-list and audit endpoints remain planned.
+All paths use `/api/v1`. JSON request/response bodies; authenticated routes use a verified bearer JWT. Validate IDs, enum values, strings and pagination. Decimal amounts travel as strings, must be strictly positive, and use decimal(18,2) precision and decimal arithmetic without floating-point calculations. Task 03 authentication/user endpoints and Task 04 request/inbox/decision/history endpoints are implemented. GET /approvers and GET /audit remain planned.
 
 | Method and path | Authorization | Proposed behavior |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ All paths use `/api/v1`. JSON request/response bodies; authenticated routes use 
 | POST /requests | REQUESTER | Submit type, category, reason, amount and assignments [{stage, approverId}]; 201 with request |
 | GET /requests | REQUESTER | Paginated own history |
 | GET /approvals/inbox | APPROVER | Paginated own assigned, PENDING, active-stage requests |
-| POST /requests/:id/decisions | APPROVER plus assignment | Submit outcome APPROVED/REJECTED and rejectionReason (required and nonblank for rejection); stage inferred from active assignment; 201 with decision and resulting request state |
+| POST /requests/:id/decisions | APPROVER plus assignment | Submit decision APPROVE/REJECT and rejectionReason for rejection; If-Match version required; stage inferred from active assignment; 201 with decision and resulting request state |
 | GET /requests/:id/history | Owner, assigned APPROVER or ADMIN | Request details, current status/activeStage, submittedAt, decisions (including rejectionReason), and ordered audit events |
 | GET /audit?category=&stage=&state=&date= | ADMIN | Paginated events filtered by request category, decision stage, new-state status and event date |
 | GET /users | ADMIN | Paginated user summaries and roles |
@@ -51,3 +51,47 @@ POST /api/v1/auth/logout requires a valid active-user bearer token and returns 2
 PUT /api/v1/users/:id/roles serializes changes under pg_advisory_xact_lock(73103, 1), then rechecks the caller's current active ADMIN permission and the remaining active-admin count. Concurrent requests cannot both remove the final administrators through this endpoint. If a caller loses permission while waiting, 403 is returned; removing the final active ADMIN returns 409 LAST_ACTIVE_ADMIN. There is no deactivation API; future deactivation and deletion paths must participate in this lock/invariant. Direct database writes can bypass the application guard.
 
 The existing 20 attempts/IP/15-minute process-local limiter returns 429 RATE_LIMITED with Retry-After. It is appropriate for the single-instance local assessment; multi-instance deployments require shared storage. Proxy trust remains disabled; configure explicit trusted proxies for the deployed topology before using forwarded IPs. No new configuration variables. npm run test:auth verifies the hardening and existing auth behavior.
+
+## Task 04 endpoint contracts
+
+POST /api/v1/requests (REQUESTER) returns 201 `{request}` with id, reference, version, type, category, amount, reason, status, activeStage, requiredStages, submittedAt, updatedAt, safe requester details and stage assignments including safe approver details. Unknown body fields are rejected, including client ID/reference/state/version/timestamps. Example body:
+
+```json
+{"type":"EXPENSE","category":"TRAVEL","amount":"10001.00","reason":"Customer visit","assignments":[{"stage":1,"approverId":"11111111-1111-4111-8111-111111111111"},{"stage":2,"approverId":"22222222-2222-4222-8222-222222222222"}]}
+```
+
+The example IDs must be replaced with actual eligible users. Exactly one assignment is required for amounts <=10,000, exactly two above. Stage labels in assignments identify the intended assignment slots, not a trusted current request stage. Server validation derives coverage from the decimal threshold. Amounts must be positive decimal strings with at most 16 integer and 2 fractional digits (no rounding, exponent notation or floating-point input). Category is trimmed meaningful text up to 100 characters; reasons up to 2,000. EXPENSE and ACCESS are supported.
+
+GET /api/v1/approvals/inbox (APPROVER) returns `{requests, nextCursor}` for PENDING requests whose undecided active-stage assignment belongs to the caller. Each row includes reference, category, amount, reason, requester, submittedAt, activeStage, version and assignments. No client user-ID selector is accepted.
+
+GET /api/v1/requests (REQUESTER) returns `{requests, nextCursor}` scoped to the authenticated requester, including assignments and decisions. Both lists use UUID keyset ordering ascending with limit 20 by default, maximum 100; cursor is the last request UUID. This route-specific contract replaces the earlier proposed timestamp/opaque-cursor design. Unknown filters are rejected.
+
+GET /api/v1/requests/:id/history returns `{request, decisions, auditEvents}` to owner, assigned APPROVER or ADMIN; unrelated reads return 404. It uses a repeatable-read database snapshot so concurrent decisions do not mix old request state with new events. Decisions contain outcome APPROVED/REJECTED, actorId, stage, decidedAt and rejectionReason. Timestamps serialize as UTC ISO strings and decimal amounts as strings.
+
+Submission and history include ETag with the quoted integer version, e.g. `"1"`. POST /api/v1/requests/:id/decisions (assigned APPROVER) requires `If-Match: "1"` and body `{"decision":"APPROVE"}` or `{"decision":"REJECT","rejectionReason":"Missing evidence"}`. Returns 201 `{request, decision}` plus the new ETag. The header is an untrusted precondition compared against stored state, never a replacement version. Body version, status, actor, current stage and assignment IDs are rejected.
+
+Errors use the existing `{error:{code,message}}` envelope: 400 INVALID_INPUT/INVALID_APPROVER for invalid fields or selections; 401 for missing/invalid/inactive authentication; 403 for roles, self-decisions or wrong active assignee; 404 for missing request or hidden history; 428 VERSION_REQUIRED for absent If-Match; 409 STALE_REQUEST for stale/duplicate/terminal decisions and INVALID_STAGE/INVALID_ASSIGNMENTS for inconsistent persisted workflow. Unexpected persistence failures return generic 500 and roll back. No failure writes a success audit event. Concurrent requests may have been authorized before a later role removal; decisions recheck active APPROVER inside the transaction.
+
+Audit lifecycle: one REQUEST_SUBMITTED event; each approval emits APPROVAL_GRANTED and either APPROVAL_STAGE_ADVANCED or REQUEST_APPROVED; rejection emits REQUEST_REJECTED. Each event has actor/request/time/stage and previous/new workflow snapshots including version. Submission has null previous state and null event stage. The two approval events describe the same committed before/after transition and share decision timestamp/stage; they do not increment version twice. Legacy STAGE_APPROVED events remain readable. No public audit mutation routes exist.
+
+Run npm run test:workflow, npm run test:auth, npm run test:db, npm run typecheck and npm run format:check. Workflow tests require a dedicated database with development fixtures and persist append-only test audit history; run fixture-mutation suites sequentially.
+
+Example response fields after the first approval of a two-stage request (excerpt; the full response also contains request details, assignments and decision metadata):
+
+```json
+{"request":{"reference":"AEG-REQ-2026-00001","status":"PENDING","activeStage":2,"requiredStages":2,"version":2},"decision":{"outcome":"APPROVED","stage":1,"rejectionReason":null}}
+```
+
+## Task 04 business-rule hardening
+
+Categories remain trimmed free text, not a mandatory catalogue: non-empty strings, maximum 100 characters, retaining meaningful-text validation. Invalid types, whitespace-only values and excessive lengths return 400 INVALID_INPUT. Both EXPENSE and ACCESS use the same Prisma Decimal threshold: 9,999 and 10,000 require one stage; 10,001 requires two distinct approvers.
+
+POST /api/v1/requests accepts optional Idempotency-Key. Keys are case-sensitive, 8-128 ASCII characters, start with a letter/digit and otherwise allow letters, digits, period, underscore, colon and hyphen (UUIDs are suitable). Keys are scoped to the authenticated requester. Same key and equivalent validated payload replay the original 201 body and ETag, even after later decisions. The payload hash uses trimmed text, canonical UUIDs, sorted assignments and amount formatted to two decimals. A different valid payload returns 409 IDEMPOTENCY_CONFLICT; malformed keys return 400 INVALID_IDEMPOTENCY_KEY. Normal input/auth validation still applies. Without a key, submissions remain independent.
+
+SubmissionReceipt stores requester/key, SHA-256 normalized-payload digest, request reference by UUID, original safe JSON request response and creation timestamp. A composite primary key enforces requester/key uniqueness. Receipt, request, assignments and submission audit commit together; failed submissions leave no reserved key and can be retried. Replays create no new decision, request or audit event. Receipts are retained indefinitely with no automatic expiration or key reuse; storage growth needs an explicit retention policy before production. Original responses contain business data but no credentials.
+
+Submission, decisions and role replacement acquire the existing transaction-scoped PostgreSQL advisory lock (73103, 1) before checking relevant database roles or assignments. This deliberately coarse lock is suitable for the assessment and prevents races across processes; it limits write throughput. Decision row locks and version checks remain. Removing APPROVER is rejected with 409 PENDING_APPROVAL_ASSIGNMENTS if any undecided assignment belongs to a PENDING request, including waiting stage two. Completed assignments and terminal requests do not block removal. No assignments are deleted or reassigned. Caller authorization is rechecked inside role transactions and last-active-admin protection is preserved. Future deactivation/delete paths must participate in the same locking protocol; direct privileged SQL can bypass application guards.
+
+New migration: 20261222040000_submission_idempotency creates submission_receipts, restrictive user/request foreign keys, requester/key primary key, key-format CHECK and request lookup index. Previous migrations and append-only audit protections are unchanged. No new dependency or environment variable. Run npm run test:hardening for category/threshold, key replay/conflict/scope/concurrency/retry and pending-role protection tests, plus existing workflow/auth/database suites sequentially on isolated seeded development databases. Hardening tests retain their own fixture requests/audits and one role-removal test user.
+
+Example request header: Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000. A successful replay returns the original `{request: {...}}` and 201; conflicts use `{error: {code: "IDEMPOTENCY_CONFLICT", message: "Idempotency-Key was already used for a different submission"}}`. Role removal while assigned returns `{error: {code: "PENDING_APPROVAL_ASSIGNMENTS", message: "Resolve pending approval assignments before removing APPROVER"}}`.

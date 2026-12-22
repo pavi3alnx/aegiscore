@@ -6,7 +6,7 @@ Use a single Express API and a React SPA backed by one PostgreSQL database. Keep
 
 | Module | Responsibility |
 | --- | --- |
-| Authentication | Future login, bcrypt verification, JWT issuance and verification |
+| Authentication | Login, logout/revocation, bcrypt verification, JWT issuance and verification |
 | Users and roles | Multiple roles per user; administrator role management |
 | Requests | Validate submission, ownership, amount and required stages |
 | Approvals | Stored assignments, active-stage inbox and decisions |
@@ -34,7 +34,7 @@ Audit snapshots contain workflow state, including status and active stage, not w
 - Submission explicitly selects eligible active approver IDs for each required stage; the API validates every supplied ID, active account status, current APPROVER membership, distinctness and exclusion of the requester. Frontend approver IDs are never trusted; only assigned approvers can decide their stages. Active status is represented by the proposed User is_active field. No random assignment. No reassignment flow in scope.
 - Access requests use the same amount-based workflow pending clarification of their amount meaning.
 - Amounts use decimal units, never floating-point arithmetic; proposed storage is decimal(18,2), with strictly positive amounts (amount > 0).
-- Only active-stage assignments appear in the pending inbox. Role removal can strand an assignment; operational handling needs clarification.
+- Only active-stage assignments appear in the pending inbox. APPROVER removal is rejected while any undecided assignment belongs to a PENDING request.
 - History is visible to the owner, any assigned approver with APPROVER role, or ADMIN. ADMIN does not gain decision powers automatically.
 
 ## Frontend pages (planned)
@@ -43,10 +43,30 @@ Login; my requests; new request (type, category, reason, amount, stage approvers
 
 ## Open questions
 
-Confirm access-request amount semantics, currency/precision; confirm requester-selected approvers versus administrator-maintained routing. Confirm history visibility, date-filter timezone, user provisioning and how role removal should handle pending assignments. These do not block the planning foundation.
+Confirm access-request amount semantics, currency/precision; confirm requester-selected approvers versus administrator-maintained routing. Confirm history visibility, date-filter timezone, user provisioning and future reassignment policy for pending assignments. These do not block the planning foundation.
 
 ## Request history and audit filters
 
 Requests have separate category and reason fields and a server-recorded submitted_at timestamp. Request history returns request details, current status and active_stage (null when terminal), submitted_at, approval decisions and their rejection_reason when rejected. The original request reason remains distinct from a decision rejection_reason.
 
 Admin audit filters support category, stage, state and date together. Category comes from the associated request; stage is the event?s decision stage (null for submission), not the next active stage; state is the event?s new-state status; date uses the event timestamp.
+
+## Task 04 implementation
+
+Requests module separates validation, shared data projections, submission, decisions, queries and Express routes. Existing authentication/RBAC middleware protects routes. Server allowlists inputs, validates stored approvers and uses Prisma Decimal for positive Decimal(18,2) amounts. Submission creates the request, explicit assignments and initial audit in one transaction.
+
+Decision service first locks the request using parameterized SELECT FOR UPDATE, then rereads active role, assignments, decisions and current state. The If-Match version must equal stored version. A conditional update also matches status, active stage and version, incrementing version once. The decision and audit events commit in that transaction. Separate Prisma clients in tests demonstrate duplicate and competing approve/reject attempts produce exactly one winner. Rollback tests simulate audit persistence failure and verify no state/decision leaks.
+
+The existing unique assignment/decision constraints remain a final safeguard. Stage 2 requires a completed prior APPROVED decision by a different actor. A rejection at either stage ends the workflow; no further actions are accepted. Single-stage approvals emit APPROVAL_GRANTED + REQUEST_APPROVED; nonfinal approvals emit APPROVAL_GRANTED + APPROVAL_STAGE_ADVANCED. Both events describe one transition with the same snapshots and timestamp.
+
+Inbox predicates use the authenticated approver and match assignment stage to active stage. Owner list is scoped in SQL. History permits owner, assigned APPROVER or ADMIN and uses RepeatableRead for consistent state/decisions/audit. Lists use bounded UUID keyset pagination.
+
+Category is free-form meaningful text <=100 characters; request/rejection reasons <=2,000. ACCESS retains the shared amount-based workflow assumption. Optional request-submission idempotency and pending-assignment role-removal protection are now implemented. No reassignment, category catalog or admin audit-filter endpoint is added.
+
+## Task 04 business-rule hardening
+
+Submission receipts use requester/key uniqueness, a digest of normalized validated payload and an original safe JSON response. The receipt, request, assignments and audit event commit atomically. Replays use the saved response rather than the current request; conflicts return 409. Receipts do not expire. Category remains bounded free text; both request types share one Decimal threshold helper.
+
+Submission and decisions now acquire pg_advisory_xact_lock(73103, 1) before role/state checks, matching role replacement. Role removal checks all undecided assignments on PENDING requests, including waiting stage two, and rejects APPROVER removal with 409. This serializes relevant writes across processes and preserves last-admin checks. Decision row locks/version checks remain. The lock is intentionally coarse for this assessment; higher write throughput needs a reviewed finer-grained protocol. Future account deactivation/deletion must use the same protocol. No reassignment flow is introduced.
+
+See docs/API.md for key format/normalization and docs/database.md for receipt schema. npm run test:hardening covers both thresholds, normalized replay, conflicts, concurrent duplicates, retries and role/approval races.

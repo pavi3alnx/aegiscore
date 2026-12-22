@@ -61,3 +61,21 @@ The development cluster uses loopback trust authentication and an owner account 
 A fresh npm audit during review completed and reported 14 vulnerabilities (13 high, 1 moderate). No security-clean claim is made and no dependency upgrade was attempted during this scoped review.
 
 Self-review verification reran validation, generation, migration deployment, seed twice, TypeScript checks and expanded database tests against the preserved database. Tests include 12 concurrent reference allocations and direct PostgreSQL default/nullability inspection. Both migrations, seed and the same tests also passed on a separate empty database named aegiscore_review_20261222; no database was reset or deleted. The initial migration checksum still matches the applied database record. A clean npm ci, year-boundary/exhaustion behavior, restricted-role access and large-table migration performance were not tested.
+
+## Task 04 workflow migration and verification
+
+Historical Task 02 notes above describe the state at that review. Task 04 implements the previously deferred workflow checks, reference/version input allowlists and atomic compare/increment of version. Migration 20261222030000_workflow_audit adds APPROVAL_GRANTED, APPROVAL_STAGE_ADVANCED and REQUEST_APPROVED, keeping STAGE_APPROVED for existing data. It replaces only the event-stage CHECK to recognize the new values; UPDATE/DELETE/TRUNCATE audit protection is untouched.
+
+All four migrations deployed successfully from empty into a separate aegiscore_workflow_20261222 local database, then seed ran. The new migration also deployed to the existing isolated fixture database. Workflow tests use their own database and preserve append-only events; baseline auth/database tests use the original fixture database, sequentially. The rollback test installs a temporary audit INSERT-failure trigger and removes it in finally; it requires owner permissions and must never run on shared data.
+
+Use npm run test:workflow for threshold, validation, assignment, ownership, sequential approval/rejection, audit rollback and independent-client concurrency coverage. Prior migrations and existing auth/database tests are not changed. No new package dependency or environment variable is required. Production restricted-role permissions, external deployment and the existing dependency advisories remain unverified/unresolved.
+
+## Task 04 business-rule hardening
+
+Migration 20261222040000_submission_idempotency creates submission_receipts with requester_id/key composite primary key, restrictive user/request foreign keys, payload_hash CHAR(64), original response JSONB, created_at timestamptz, key-format CHECK and request_id index. It adds no columns to existing business entities and does not change prior migrations or audit triggers.
+
+Receipt persistence is in the submission transaction. SHA-256 covers normalized business input, not credentials. Stored JSON contains safe business response fields. Receipts are retained indefinitely: no expiration/key reuse or cleanup job exists. A future retention policy must preserve retry guarantees.
+
+Submission, approval/rejection and role changes share the existing transaction-level advisory lock before database role/assignment checks. This protects receipt replay and pending-role changes across processes; unique constraints provide a final duplicate safeguard. It limits concurrent write throughput. Privileged out-of-band SQL does not participate.
+
+All five migrations deployed and seed ran against a separate aegiscore_business_20261222 test database. npm run test:hardening and the existing workflow suite ran there; auth/database regression suites use the original isolated fixture database. Tests retain append-only history and their isolated role-removal user, with no destructive reset. No dependency or environment additions.

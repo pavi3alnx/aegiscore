@@ -4,7 +4,7 @@ Enterprise Approval Workflow & Audit Management System for a five-day individual
 
 ## Current status
 
-Task 01 reviewed. Task 02 adds the Prisma/PostgreSQL data layer, initial migration, reusable client, development seed and database integration checks. Task 03 adds login, JWT verification, database-backed role authorization and administrator role management. Approval services, request APIs and frontend features are not implemented.
+Task 01 reviewed. Task 02 adds the Prisma/PostgreSQL data layer, initial migration, reusable client, development seed and database integration checks. Task 03 adds login, JWT verification, database-backed role authorization and administrator role management. Task 04 implements request submission, assigned approval inbox, sequential decisions and requester history. Frontend features are not implemented.
 
 ## Proposed stack
 
@@ -53,3 +53,25 @@ Role replacement retains at least one active ADMIN. A transaction-scoped Postgre
 Authenticated POST /api/v1/auth/logout returns 204 after storing a SHA-256 token digest and original expiry in revoked_tokens. Authentication checks this persistent denylist after JWT validation, so new requests with the token receive 401 across application instances/restarts. Login assigns a random jti so separate logins yield distinct tokens even in the same second. Existing pre-hardening tokens are also revocable through their digest. Raw bearer tokens are never stored. Expired records are removed during successful logout; if no logout occurs they can remain harmlessly until a later logout. Already-authorized in-flight requests are not cancelled.
 
 No new environment variables or dependencies are required. npm run test:auth includes last-admin, concurrent role-removal, logout, revocation persistence and rate-limit tests; use the isolated development database described above. The process-local limiter is suitable for this single-instance local assessment. Multiple instances require shared rate-limit storage; configure only known trusted proxies before relying on forwarded client IPs, never blanket trust. No Redis was introduced.
+
+## Core approval engine (Task 04)
+
+POST /api/v1/requests requires REQUESTER and accepts type, category, decimal-string amount, reason and explicit stage assignments. The backend verifies active distinct APPROVER users and excludes self-assignment. Up to 10,000 requires one stage; above 10,000 requires two. Requests begin PENDING at stage 1 with version 1 and a database-generated reference.
+
+APPROVER users see only their current assigned pending requests at GET /api/v1/approvals/inbox. POST /api/v1/requests/:id/decisions accepts APPROVE or REJECT and requires If-Match with the quoted version returned by submission/history. Stage 1 of two advances to stage 2; the final approval completes the request. Rejection requires a reason and terminates immediately. Every decision increments version exactly once. State, decision and audit events commit together; failures roll back.
+
+GET /api/v1/requests lists the REQUESTER's own requests. GET /api/v1/requests/:id/history permits the owner, an assigned APPROVER or ADMIN and includes details, assignments, decisions/rejection reasons and audit events. No audit update/delete API exists. See docs/API.md for examples, limits and concurrency errors.
+
+Run npm run test:workflow against a separate seeded development database; tests persist their test requests/audits because audit history is append-only. Do not run concurrently with auth fixture-mutation tests. The workflow rollback test temporarily creates and removes a test-only INSERT-failure trigger, requiring owner privileges in that isolated database. Existing npm run test:auth and npm run test:db remain unchanged and can run on their original isolated fixture database.
+
+Assumptions: categories are meaningful free text (maximum 100 characters), since no category catalog was supplied. Request/rejection reasons are trimmed and bounded to 2,000 characters. ACCESS uses the same positive-amount workflow. Duplicate HTTP decision retries return conflict; submissions support optional requester-scoped Idempotency-Key replay. Without a key, each successful submission creates a distinct request. Existing dependency advisories, restricted-role deployment and shared rate-limiter limitations remain unresolved. No frontend or Task 05 work is included.
+
+## Task 04 business-rule hardening
+
+Categories remain trimmed free text (maximum 100 characters), with no fixed catalogue. EXPENSE and ACCESS share the Decimal threshold: <=10,000 one stage, >10,000 two distinct stages.
+
+Optional Idempotency-Key on submission prevents duplicate requests: identical normalized payloads replay the original 201 response; a different payload returns 409. Keys are requester-scoped, retained indefinitely, and must match the documented 8-128 character format. Failed submissions do not reserve keys. See docs/API.md for the contract.
+
+Removing APPROVER returns 409 PENDING_APPROVAL_ASSIGNMENTS while any undecided assignment belongs to a PENDING request, including waiting stage two. Submission, decisions and role changes share a database transaction lock to prevent races; last-admin protection remains.
+
+Run npm run test:hardening alongside the existing suites on isolated seeded databases. Migration 20261222040000_submission_idempotency adds durable receipts. No new dependency or environment variable. Receipt storage grows until a future explicit retention policy; the coarse lock limits write throughput. No Task 05 work.

@@ -92,6 +92,22 @@ export function userRoutes(db: PrismaClient) {
           "LAST_ACTIVE_ADMIN",
           "At least one active administrator must remain",
         );
+      if (
+        !names.includes("APPROVER") &&
+        (await tx.approvalAssignment.findFirst({
+          where: {
+            approverId: id,
+            decision: null,
+            request: { status: "PENDING" },
+          },
+          select: { id: true },
+        }))
+      )
+        throw new ApiError(
+          409,
+          "PENDING_APPROVAL_ASSIGNMENTS",
+          "Resolve pending approval assignments before removing APPROVER",
+        );
       await tx.userRole.deleteMany({ where: { userId: id } });
       await tx.userRole.createMany({
         data: records.map((role) => ({ userId: id, roleId: role.id })),
