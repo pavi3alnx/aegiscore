@@ -34,3 +34,9 @@ Authenticated active users can POST /api/v1/auth/logout to revoke their presente
 REQUESTER may submit as self and list only own requests. APPROVER may view only active assigned pending inbox requests and decide only their active assignment. Combined roles never permit self-decision or both-stage approval. ADMIN alone cannot submit or decide. History is visible to the owner, an assigned user still holding APPROVER, or ADMIN; unauthorized history reads return 404. Actor/requester identity is always server-derived. Client version is a precondition only; stored version increments server-side.
 
 Invalid, stale, duplicate, self and unauthorized decisions create no decision or success audit events. Rejection requires meaningful text and is visible to the owner in history. Audit mutation protections remain active. These permissions are tested through actual endpoints and independent-client concurrency tests (npm run test:workflow).
+
+## Task 04 business-rule hardening
+
+APPROVER removal is rejected with 409 PENDING_APPROVAL_ASSIGNMENTS while the user has any undecided assignment on a PENDING request, including stage two before it becomes active. Completed assignments and terminal requests do not block removal. Assignments are never silently deleted or reassigned. Last-active-admin protection is unchanged. Role replacement rechecks active ADMIN authorization inside the same database lock used by submission and decisions. Future deactivation/delete services must use that protocol too.
+
+Submission idempotency keys are scoped to the authenticated requester and do not bypass current active REQUESTER authorization. A successful replay returns only that requester's saved safe response, with no extra audit event. Categories remain free text and both types share the same monetary threshold. Full errors and examples are in docs/API.md; npm run test:hardening covers the new restrictions and races.

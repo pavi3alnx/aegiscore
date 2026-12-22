@@ -64,4 +64,14 @@ GET /api/v1/requests lists the REQUESTER's own requests. GET /api/v1/requests/:i
 
 Run npm run test:workflow against a separate seeded development database; tests persist their test requests/audits because audit history is append-only. Do not run concurrently with auth fixture-mutation tests. The workflow rollback test temporarily creates and removes a test-only INSERT-failure trigger, requiring owner privileges in that isolated database. Existing npm run test:auth and npm run test:db remain unchanged and can run on their original isolated fixture database.
 
-Assumptions: categories are meaningful free text (maximum 100 characters), since no category catalog was supplied. Request/rejection reasons are trimmed and bounded to 2,000 characters. ACCESS uses the same positive-amount workflow. Duplicate HTTP decision retries return conflict; request submissions have no idempotency-key contract, so repeated successful submissions create distinct requests. Existing dependency advisories, restricted-role deployment and shared rate-limiter limitations remain unresolved. No frontend or Task 05 work is included.
+Assumptions: categories are meaningful free text (maximum 100 characters), since no category catalog was supplied. Request/rejection reasons are trimmed and bounded to 2,000 characters. ACCESS uses the same positive-amount workflow. Duplicate HTTP decision retries return conflict; submissions support optional requester-scoped Idempotency-Key replay. Without a key, each successful submission creates a distinct request. Existing dependency advisories, restricted-role deployment and shared rate-limiter limitations remain unresolved. No frontend or Task 05 work is included.
+
+## Task 04 business-rule hardening
+
+Categories remain trimmed free text (maximum 100 characters), with no fixed catalogue. EXPENSE and ACCESS share the Decimal threshold: <=10,000 one stage, >10,000 two distinct stages.
+
+Optional Idempotency-Key on submission prevents duplicate requests: identical normalized payloads replay the original 201 response; a different payload returns 409. Keys are requester-scoped, retained indefinitely, and must match the documented 8-128 character format. Failed submissions do not reserve keys. See docs/API.md for the contract.
+
+Removing APPROVER returns 409 PENDING_APPROVAL_ASSIGNMENTS while any undecided assignment belongs to a PENDING request, including waiting stage two. Submission, decisions and role changes share a database transaction lock to prevent races; last-admin protection remains.
+
+Run npm run test:hardening alongside the existing suites on isolated seeded databases. Migration 20261222040000_submission_idempotency adds durable receipts. No new dependency or environment variable. Receipt storage grows until a future explicit retention policy; the coarse lock limits write throughput. No Task 05 work.
