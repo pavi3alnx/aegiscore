@@ -12,20 +12,34 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "typecheck": "tsc --noEmit",
-    "test:db": "tsx --test tests/database.test.ts"
+    "test:db": "tsx --test tests/database.test.ts",
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "test:auth": "tsx --test tests/auth.test.ts",
+    "format:check": "prettier --check src/app.ts src/server.ts src/lib/config.ts src/lib/errors.ts src/modules/auth/*.ts src/modules/users/*.ts src/middleware/authorize.ts tests/auth.test.ts",
+    "format": "prettier --write src/app.ts src/server.ts src/lib/config.ts src/lib/errors.ts src/modules/auth/*.ts src/modules/users/*.ts src/middleware/authorize.ts tests/auth.test.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.2.0",
     "@prisma/client": "^7.2.0",
     "bcrypt": "^6.0.0",
     "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "prettier": "^3.10.3",
     "prisma": "^7.2.0",
+    "supertest": "^7.3.2",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   }
