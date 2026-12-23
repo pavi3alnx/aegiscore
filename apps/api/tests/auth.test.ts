@@ -437,6 +437,23 @@ test("authentication and database-backed authorization", async (t) => {
     await t.test("configuration rejects missing or weak secrets", () => {
       assert.throws(() => readAuthConfig({}));
       assert.throws(() => readAuthConfig({ JWT_SECRET: "short" }));
+      assert.equal(
+        readAuthConfig({
+          JWT_SECRET: config.secret,
+          JWT_ISSUER: "i",
+          JWT_AUDIENCE: "a",
+        }).ttl,
+        3600,
+      );
+      assert.equal(
+        readAuthConfig({
+          JWT_SECRET: config.secret,
+          JWT_ISSUER: "i",
+          JWT_AUDIENCE: "a",
+          JWT_TTL_SECONDS: "900",
+        }).ttl,
+        900,
+      );
       assert.throws(() =>
         readAuthConfig({
           JWT_SECRET: config.secret,

@@ -74,6 +74,7 @@ async function login() {
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockReset();
+  window.sessionStorage.clear();
   window.matchMedia = vi.fn().mockReturnValue({
     matches: true,
     addEventListener: vi.fn(),
@@ -132,7 +133,13 @@ describe("authentication and authorization", () => {
         "Bearer test-token",
       );
       expect(localStorage.length).toBe(0);
-      expect(sessionStorage.length).toBe(0);
+      expect(sessionStorage.length).toBe(1);
+      expect(
+        JSON.parse(sessionStorage.getItem("aegiscore.auth.session")!),
+      ).toMatchObject({
+        accessToken: "test-token",
+        expiresAt: expect.any(Number),
+      });
     },
   );
   it("shows all granted role navigation for multi-role users", async () => {
@@ -160,6 +167,53 @@ describe("authentication and authorization", () => {
     expect(
       await screen.findByRole("heading", { name: "Approval Inbox" }),
     ).toBeVisible();
+  });
+  it("restores an authenticated session and current roles after a page refresh", async () => {
+    successful(["ADMIN"]);
+    const firstPage = mount();
+    await login();
+    await screen.findByRole("heading", { name: "Admin Dashboard" });
+    expect(sessionStorage.getItem("aegiscore.auth.session")).not.toBeNull();
+
+    firstPage.unmount();
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(response({ user: user(["REQUESTER", "ADMIN"]) }))
+      .mockResolvedValueOnce(
+        response({
+          totalRequests: 0,
+          pendingRequests: 0,
+          approvedRequests: 0,
+          rejectedRequests: 0,
+          activeUsers: 1,
+          byStatus: { PENDING: 0, APPROVED: 0, REJECTED: 0 },
+        }),
+      );
+    mount("/");
+
+    expect(
+      await screen.findByRole("heading", { name: "Admin Dashboard" }),
+    ).toBeVisible();
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe(
+      "Bearer test-token",
+    );
+    expect(screen.getByRole("link", { name: "New Request" })).toBeVisible();
+  });
+  it("clears an expired stored session without sending it to the API", async () => {
+    sessionStorage.setItem(
+      "aegiscore.auth.session",
+      JSON.stringify({
+        accessToken: "expired-token",
+        expiresAt: Date.now() - 1,
+      }),
+    );
+    mount("/");
+
+    expect(
+      await screen.findByRole("heading", { name: "Welcome back" }),
+    ).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("aegiscore.auth.session")).toBeNull();
   });
   it("opens the status-filtered admin request listing from a dashboard summary", async () => {
     successful(["ADMIN"]);
@@ -308,6 +362,7 @@ describe("authentication and authorization", () => {
     expect(fetchMock.mock.calls[3][1].headers.Authorization).toBe(
       "Bearer test-token",
     );
+    expect(sessionStorage.getItem("aegiscore.auth.session")).toBeNull();
   });
   it("retains a session and displays retry feedback when logout fails", async () => {
     successful(["REQUESTER"]);
@@ -339,6 +394,7 @@ describe("authentication and authorization", () => {
     await login();
     expect(await screen.findByRole("alert")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+    expect(sessionStorage.getItem("aegiscore.auth.session")).toBeNull();
   });
 });
 describe("reusable UI", () => {

@@ -18,6 +18,13 @@ function Home() {
   return <Navigate replace to={user ? homeFor(user) : "/login"} />;
 }
 export function App() {
+  const { isRestoring } = useAuth();
+  if (isRestoring)
+    return (
+      <main className="p-6 text-sm text-muted" role="status">
+        Restoring your session…
+      </main>
+    );
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
