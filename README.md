@@ -18,7 +18,7 @@ See [architecture](docs/architecture.md), [ERD](docs/ERD.md), [permissions](docs
 - PostgreSQL 18 was used for local verification. Other PostgreSQL versions have not been verified in this assessment.
 - Git.
 
-The committed lockfiles currently resolve React 19.3.1, Vite 7.3.8, Tailwind CSS 4.3.5, and TypeScript 5.9.3 for the web app; Express 5.3.0, Prisma ORM/Client 7.2.0, and TypeScript 7.1.2 for the API. Local final-review verification used Node.js 22.19.0, npm 10.9.3, and PostgreSQL 18.6. Use `npm ci` in each app to install the exact locked dependency tree.
+The committed lockfiles currently resolve React 19.3.1, Vite 7.3.8, Tailwind CSS 4.3.5, and TypeScript 5.9.3 for the web app; Express 5.3.0, Prisma ORM/Client 7.10.1, and TypeScript 7.1.2 for the API. Local final-review verification used Node.js 22.19.0, npm 10.9.3, and PostgreSQL 18.6. Use `npm ci` in each app to install the exact locked dependency tree.
 
 ## Local setup
 
