@@ -38,6 +38,7 @@ erDiagram
 - `category` and `reason` are separate fields. Request `submitted_at` is server-recorded. `rejection_reason` is separate and required when the outcome is rejected.
 - Decimal amounts remain decimal strings in API JSON and use Prisma Decimal in the backend. Floating-point arithmetic is not used.
 - Foreign keys restrict deletion of referenced users, requests, assignments and history. No cascade deletes are used for business history.
+- `APPROVER_REASSIGNED` is an audit action with stage 1 or 2. It records previous/new approver IDs in the new-state JSON without rewriting prior decisions or events.
 
 ## Indexes, references and audit history
 
@@ -47,4 +48,4 @@ Request UUID remains the internal identifier. PostgreSQL generates a unique huma
 
 Audit events capture actor, action, request, timestamp and before/after workflow snapshots. Database triggers reject UPDATE, DELETE and TRUNCATE. API audit routes are read-only. Role replacement is not stored in `audit_events` because that model requires a request reference; general administrative events would need a separate model decision and migration.
 
-The development seed contains ten demo accounts at reserved `example.com` addresses with 2 ADMIN, 3 REQUESTER, and 5 APPROVER accounts, plus four separate legacy integration fixtures. Demo plaintext credentials exist only in the ignored local `apps/api/.demo-credentials.txt`; the database stores bcrypt hashes. See the [README setup and demo guide](../README.md#local-setup).
+The demo seed contains ten active accounts at reserved `example.com` addresses with 2 ADMIN, 3 REQUESTER, and 5 APPROVER accounts. The isolated `aegiscore_test` seed adds four legacy integration fixtures. Demo plaintext credentials exist only in the ignored local `apps/api/.demo-credentials.txt`; the database stores bcrypt hashes. See the [README setup and demo guide](../README.md#local-setup).

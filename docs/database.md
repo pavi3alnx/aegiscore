@@ -1,6 +1,6 @@
 # Database setup and verification
 
-The API uses PostgreSQL, Prisma ORM 7.2.0, Node.js, TypeScript, and the PostgreSQL driver adapter. PostgreSQL 18 was used for local verification; other versions have not been verified here.
+The API uses PostgreSQL, Prisma ORM 7.10.1, Node.js, TypeScript, and the PostgreSQL driver adapter. PostgreSQL 18 was used for local verification; other versions have not been verified here.
 
 ## Safe local database setup
 
@@ -9,7 +9,7 @@ Create a dedicated database named `aegiscore_demo` in local PostgreSQL. Do not r
 - `DATABASE_URL` to the dedicated local database (percent-encode reserved characters in username/password components).
 - `NODE_ENV=development`.
 - `SEED_TARGET_DATABASE` to exactly match the database name in `DATABASE_URL`.
-- A local-only `SEED_PASSWORD` for the four legacy integration fixtures. It must not exceed bcrypt's 72-byte input limit.
+- A local-only `SEED_PASSWORD` only when the target is the isolated `aegiscore_test` database. It must not exceed bcrypt's 72-byte input limit.
 - `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, and optionally `JWT_TTL_SECONDS` for API login.
 
 The seed refuses a target named `aegiscore` and refuses to proceed unless `SEED_TARGET_DATABASE` matches the parsed database name. It does not print the URL or credentials.
@@ -26,9 +26,11 @@ npm run db:seed
 npm run demo:verify
 ```
 
-The seed is transactional and repeatable. It upserts ten `example.com` demo users and their roles, updates their bcrypt hashes from the local credential file, and retains four `@aegiscore.example` integration fixtures used by existing tests. Fixture requests with fixed UUIDs are created only when absent. Existing requests and audit rows are not deleted or reset.
+The seed is transactional and repeatable. It upserts ten `example.com` demo users and their roles, updates their bcrypt hashes from the local credential file, and adds four deliberate demo requests when their fixed IDs are absent. Legacy `@aegiscore.example` users and test requests are seeded only for `aegiscore_test`. Existing requests and audit rows are not deleted or reset.
 
-`npm run db:demo-credentials` creates `apps/api/.demo-credentials.txt`, which is ignored by Git. It stores ten unique random passwords locally; the command never prints them. `npm run db:demo-credentials -- --rotate` intentionally replaces all ten passwords; follow it with `npm run db:seed` against the same dedicated database. The database contains only bcrypt hashes for demo and fixture users.
+`npm run db:demo-credentials` creates `apps/api/.demo-credentials.txt`, which is ignored by Git. It stores ten unique random passwords locally in role/email/password columns; the command never prints them. `npm run db:demo-credentials -- --rotate` intentionally replaces all ten passwords; follow it with `npm run db:seed` against the same dedicated database. The database contains only bcrypt hashes for demo and fixture users.
+
+To remove only known legacy fixture data from a demo database before replacing old fixture rows with the new demo examples, inspect the target and run `npm run db:demo-reset-fixtures -- --confirm-fixture-cleanup` with `DATABASE_URL` and `SEED_TARGET_DATABASE` both targeting `aegiscore_demo`. This explicit command refuses other database names and rolls back if fixture IDs/accounts are linked to unrelated records. Ordinary seed never performs cleanup.
 
 ## Schema and data integrity
 
@@ -36,7 +38,7 @@ The schema includes User, Role, UserRole, Request, ApprovalAssignment, ApprovalD
 
 Foreign keys restrict deletion. Unique constraints protect roles, request references, request-stage and request-approver assignments, one decision per assignment, and requester-scoped idempotency receipts. SQL checks protect positive amounts, stage and threshold consistency, terminal active-stage state and rejection reasons. Transactional service checks protect active approver eligibility, no self-approval, distinct approvers, sequential stages, last-active-admin retention, and pending-assignment role removal.
 
-Audit events include actor, action, request, timestamp and before/after workflow snapshots. Database triggers reject UPDATE, DELETE and TRUNCATE; no API mutation route exists. Prisma schema cannot express every SQL check or trigger, so use migrations and do not replace them with `db push`. Audit rows are request-related; role replacement is not stored in this model because it requires a request reference.
+Audit events include actor, action, request, timestamp and before/after workflow snapshots. Database triggers reject UPDATE, DELETE and TRUNCATE; no API mutation route exists. Prisma schema cannot express every SQL check or trigger, so use migrations and do not replace them with `db push`. Audit rows are request-related; role replacement is not stored in this model because it requires a request reference. The reassignment migration adds `APPROVER_REASSIGNED` and stores previous/new approver IDs in existing state snapshots without changing the append-only trigger.
 
 ## Verification commands
 

@@ -11,7 +11,7 @@ Use a single Express API and a React SPA backed by one PostgreSQL database. Keep
 | Requests | Validate submission, ownership, amount and required stages |
 | Approvals | Stored assignments, active-stage inbox and decisions |
 | Audit | Append-only events and authorized history/filter queries |
-| Admin | Database-backed overview and admin-only user/audit queries |
+| Admin | Database-backed overview, all-request list/detail, secure approver reassignment, user management and audit queries |
 
 Routes validate inputs and invoke services. Services enforce permissions and workflow rules in database transactions. The frontend never determines authorization. Read current database roles when authorizing so role changes do not leave stale token privileges.
 
@@ -32,7 +32,7 @@ Audit snapshots contain workflow state, including status and active stage, not w
 
 ## Implementation assumptions
 
-- Submission contains request type, category, amount and reason only. The API automatically assigns active APPROVER users using the least-loaded strategy, counting undecided assignments on PENDING requests including waiting later stages. Candidates tie-break by ascending stable user ID; two-stage requests receive distinct approvers and exclude the requester. Only assigned approvers can decide their active stages. No reassignment flow is in scope.
+- Submission contains request type, category, amount and reason only. The API automatically assigns active APPROVER users using the least-loaded strategy, counting undecided assignments on PENDING requests including waiting later stages. Candidates tie-break by ascending stable user ID; two-stage requests receive distinct approvers and exclude the requester. Only assigned approvers can decide their active stages. Administrators may reassign undecided stages on pending requests through a version-checked transaction.
 - ACCESS requests use the same positive amount threshold as EXPENSE requests; this is an implementation assumption because no separate access amount semantics were prescribed.
 - Amounts use decimal units, never floating-point arithmetic; persistence uses decimal(18,2), with strictly positive amounts (amount > 0).
 - Only active-stage assignments appear in the pending inbox. APPROVER removal is rejected while any undecided assignment belongs to a PENDING request.
@@ -44,7 +44,7 @@ Login, requester history and submission, request detail/history, approver inbox 
 
 ## Open questions
 
-ACCESS uses the shared positive Decimal(18,2) amount threshold as an implementation assumption because no separate access amount semantics were prescribed. User provisioning and future reassignment of pending assignments remain out of scope. Audit date filters use UTC calendar days.
+ACCESS uses the shared positive Decimal(18,2) amount threshold as an implementation assumption because no separate access amount semantics were prescribed. User provisioning remains out of scope. Audit date filters use UTC calendar days.
 
 ## Request history and audit filters
 
@@ -62,13 +62,13 @@ The existing unique assignment/decision constraints remain a final safeguard. St
 
 Inbox predicates use the authenticated approver and match assignment stage to active stage. Owner list is scoped in SQL. History permits owner, assigned APPROVER or ADMIN and uses RepeatableRead for consistent state/decisions/audit. Lists use bounded UUID keyset pagination.
 
-Category is free-form meaningful text <=100 characters; request/rejection reasons <=2,000. ACCESS retains the shared amount-based workflow assumption. Optional request-submission idempotency and pending-assignment role-removal protection are implemented. No reassignment or category catalog is added.
+Category is free-form meaningful text <=100 characters; request/rejection reasons <=2,000. ACCESS retains the shared amount-based workflow assumption. Optional request-submission idempotency and pending-assignment role-removal protection are implemented. No category catalog is added.
 
 ## Task 04 business-rule hardening
 
 Submission receipts use requester/key uniqueness, a digest of normalized validated payload and an original safe JSON response. The receipt, request, assignments and audit event commit atomically. Replays use the saved response rather than the current request; conflicts return 409. Receipts do not expire. Category remains bounded free text; both request types share one Decimal threshold helper.
 
-Submission and decisions now acquire pg_advisory_xact_lock(73103, 1) before role/state checks, matching role replacement. Role removal checks all undecided assignments on PENDING requests, including waiting stage two, and rejects APPROVER removal with 409. This serializes relevant writes across processes and preserves last-admin checks. Decision row locks/version checks remain. The lock is intentionally coarse for this assessment; higher write throughput needs a reviewed finer-grained protocol. Future account deactivation/deletion must use the same protocol. No reassignment flow is introduced.
+Submission, decisions, role replacement and admin reassignment use pg_advisory_xact_lock(73103, 1). Reassignment also locks the request row, verifies the current If-Match version, checks active approver eligibility and distinctness, increments request version, updates one undecided assignment, and appends its audit event atomically. Role removal checks all undecided assignments on PENDING requests, including waiting stage two, and rejects APPROVER removal with 409. The coarse lock preserves these invariants across processes; higher write throughput needs a reviewed finer-grained protocol.
 
 See docs/API.md for key format/normalization and docs/database.md for receipt schema. npm run test:hardening covers both thresholds, normalized replay, conflicts, concurrent duplicates, retries and role/approval races.
 
@@ -76,4 +76,6 @@ See docs/API.md for key format/normalization and docs/database.md for receipt sc
 
 The admin overview groups real request counts by status and counts active users. Admin user listing exposes active status and role sets; replacement retains the last-active-admin and pending-assignment safeguards. The audit API reads append-only request events and supports request category, acted-on stage, event-state, UTC date and inclusive date-range filters. Role changes are not request audit events because the current AuditEvent requires a request ID.
 
-Development seeding creates ten active `example.com` demo accounts with per-account bcrypt hashes and four separate legacy integration fixtures. The demo plaintext passwords are generated into an ignored local file; no plaintext demo password is committed or logged. The seed requires an explicit matching `SEED_TARGET_DATABASE` and refuses the normal database name `aegiscore`. See the README for end-to-end setup and walkthrough instructions.
+Development seeding creates ten active `example.com` demo accounts with per-account bcrypt hashes and four deliberate demonstration requests. Legacy integration users and fixture requests are created only when the explicitly confirmed target database is `aegiscore_test`. Ordinary seeding never removes unrelated records. The explicit `db:demo-reset-fixtures` command removes only recognized legacy fixture requests/accounts after a confirmation flag and only from `aegiscore_demo`. Demo plaintext passwords are generated into an ignored local file with role, email and password columns; no plaintext demo password is committed or logged. The seed requires an explicit matching `SEED_TARGET_DATABASE` and refuses the normal database name `aegiscore`. See the README for setup instructions.
+
+Admin reassignment uses existing audit request, actor, stage, timestamp and previous/new state columns. `APPROVER_REASSIGNED` stores prior/new approver IDs in `newState`; the append-only trigger remains unchanged.
