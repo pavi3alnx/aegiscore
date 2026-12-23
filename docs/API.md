@@ -38,6 +38,35 @@ Administrative request reads are ADMIN-only and include requester and approver e
 
 For example: `GET /api/v1/audit?category=TRAVEL&stage=1&state=APPROVED&date=2026-12-22`. All provided filters combine with AND. `category` matches the associated request category; `stage` accepts 1 or 2 and matches the stage acted on in the audit event, excluding submission events whose stage is null. It does not match the next active stage. State reflects the event snapshot rather than the request's later current state. Date applies to audit `occurred_at`, not request submission time.
 
+An admin request detail response includes events shaped like this excerpt. The reassignment event identifies its actor and request, records the acted-on stage, and stores the old and new approver IDs in `newState`:
+
+```json
+{
+  "id": "f1e610e1-cdfa-4c42-934c-bcd55ad5b72e",
+  "action": "APPROVER_REASSIGNED",
+  "actor": {
+    "id": "172e4c30-5ae3-4e14-9706-2d467606b3e2",
+    "displayName": "Demo Admin 1",
+    "email": "admin1@example.com"
+  },
+  "requestId": "47a964e4-9768-4fd6-bb4d-c3ad1fc1c973",
+  "occurredAt": "2026-12-23T18:00:00.000Z",
+  "stage": 1,
+  "previousState": {
+    "status": "PENDING",
+    "activeStage": 1,
+    "version": 2
+  },
+  "newState": {
+    "status": "PENDING",
+    "activeStage": 1,
+    "version": 3,
+    "previousApproverId": "58268d45-65a2-4b28-b3ec-2ccb70588f2d",
+    "newApproverId": "af1f4ed1-2ae2-4588-a7a1-8e490e17ab45"
+  }
+}
+```
+
 Implementation rule: the server selects active users with the APPROVER role. The requester is excluded. Workload is the count of all undecided ApprovalAssignment rows on PENDING requests, including assignments for waiting later stages. Candidates sort by ascending workload and then ascending stable user ID. For two stages, choose the first candidate, remove that user, and rank the remaining candidates from their current workload snapshot; assignments created by this request are not counted during that selection. Only the assigned approver can decide an active stage.
 
 ## Task 03 authentication contract
@@ -50,7 +79,7 @@ GET /api/v1/users requires ADMIN and returns `{users, nextCursor}`; each safe us
 
 Authenticated users lacking the required role receive 403 FORBIDDEN. ADMIN does not implicitly gain APPROVER or REQUESTER. Login returns 429 RATE_LIMITED after 20 attempts per IP/15 minutes. JSON bodies are limited to 16kb; malformed JSON is 400 and oversized bodies are 413. Unexpected failures return a generic 500 without database details, credentials or stack traces.
 
-Environment: JWT_SECRET (random, at least 32 bytes), JWT_ISSUER, JWT_AUDIENCE, JWT_TTL_SECONDS (default 3600; range 60-3600), DATABASE_URL and optional PORT (default 3000). The browser keeps the bearer token in per-tab session storage, restores a page-reloaded session by calling `/users/me`, and clears it on logout or token expiry. The API continues to verify expiry, active-user status and token revocation on every authenticated request. There is no refresh token; sessions end at the access token's configured expiry. The development seed requires NODE_ENV=development, SEED_TARGET_DATABASE matching the URL database name and the ignored local demo credential file. Only `aegiscore_test` also seeds four legacy integration fixtures and requires SEED_PASSWORD (bcrypt maximum 72 UTF-8 bytes). The seed refuses the database name `aegiscore`. For a demo database, use a dedicated database such as `aegiscore_demo`, set SEED_TARGET_DATABASE to that exact name, generate the ignored local credentials with `npm run db:demo-credentials`, and run `npm run db:seed`. The ignored credential file contains role, email and unique passwords for ten `example.com` demo accounts and is not committed. `npm run demo:verify` checks all ten against the real login endpoint without printing passwords. No token refresh, password reset or public registration is implemented. Run backend integration tests only against the seeded `aegiscore_test` database.
+Environment: JWT_SECRET (random, at least 32 bytes), JWT_ISSUER, JWT_AUDIENCE, JWT_TTL_SECONDS (default 3600; range 60-3600), DATABASE_URL and optional PORT (default 3000). The browser keeps the bearer token in per-tab session storage, restores a page-reloaded session by calling `/users/me`, and clears it on logout or token expiry. The API continues to verify expiry, active-user status and token revocation on every authenticated request. There is no refresh token; sessions end at the access token's configured expiry. The development seed requires NODE_ENV=development, SEED_TARGET_DATABASE matching the URL database name and the ignored local demo credential file. Only `aegiscore_test` also seeds four legacy integration fixtures and requires SEED_PASSWORD (bcrypt maximum 72 UTF-8 bytes). Seeding the normal `aegiscore` database requires the process-local `ALLOW_AEGISCORE_SEED=1` confirmation and creates no requests. The optional `aegiscore_demo` database receives four demonstration requests. Generate the ignored local credentials with `npm run db:demo-credentials`, then run `npm run db:seed` against the explicitly verified target. The ignored credential file contains role, email and unique passwords for ten `example.com` demo accounts and is not committed. `npm run demo:verify` checks all ten against the real login endpoint without printing passwords. No token refresh, password reset or public registration is implemented. Run backend integration tests only against the seeded `aegiscore_test` database.
 
 ## Security hardening
 

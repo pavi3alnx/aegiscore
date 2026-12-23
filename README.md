@@ -164,7 +164,7 @@ Backend integration tests use an isolated database named `aegiscore_test`; set p
 
 ## Security and known limitations
 
-- The API, not frontend route guards, enforces roles and assigned-approver checks. Tokens stay in browser memory and logout revokes the presented token.
+- The API, not frontend route guards, enforces roles and assigned-approver checks. Access tokens stay in per-tab session storage, are revalidated through `/users/me` after a page reload, and are removed on expiry or logout; logout also revokes the presented token.
 - Audit events are append-only and tied to requests. Role replacements are protected but are not request audit events because the current event model requires a request reference.
 - No user deactivation, reassignment, refresh-token, registration, password-reset, or category-catalog feature is implemented.
 - Login rate limiting is process-local; multi-instance deployments need shared storage. Production TLS, runtime-role privilege separation, and deployment proxy configuration need separate verification.
@@ -172,4 +172,4 @@ Backend integration tests use an isolated database named `aegiscore_test`; set p
 
 ## AI assistance
 
-AI tools assisted with implementation drafts, documentation, test additions, and code review during this assessment. Changes were reviewed and relevant commands were run; this statement does not imply that every deployment condition or browser environment was verified. No production database or real user credentials were used for this task.
+AI coding assistance (Codex) and development tools including Git, Node.js/npm, PostgreSQL, Prisma, TypeScript, Vitest, and the API test runner were used during implementation, debugging, documentation, and testing support. AI-generated suggestions and edits were reviewed, and checks were run to the extent recorded in [test evidence](docs/TEST-EVIDENCE.md). This does not claim every generated change or deployment environment was independently verified.

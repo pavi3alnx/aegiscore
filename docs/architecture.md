@@ -26,6 +26,20 @@ Submission creates a PENDING request, its assignments and a submission audit eve
 | PENDING | Approve final stage | APPROVED |
 | PENDING | Reject active stage with reason | REJECTED |
 
+```mermaid
+stateDiagram-v2
+  [*] --> PendingStage1: submit request
+  PendingStage1 --> PendingStage2: approve stage 1 when two stages required
+  PendingStage1 --> Approved: approve final stage when one stage required
+  PendingStage1 --> Rejected: reject active stage with reason
+  PendingStage2 --> Approved: approve stage 2
+  PendingStage2 --> Rejected: reject active stage with reason
+  Approved --> [*]
+  Rejected --> [*]
+```
+
+Stage 2 assignments may exist while the request is in `PendingStage1`, but they are not actionable until the stage 1 approval transition. Every transition and its audit event commit atomically.
+
 APPROVED and REJECTED are terminal. No editing, resubmission or cancellation is planned. Decision, request state update and audit event commit together. Lock the request row (or use equivalent conditional concurrency control) and recheck state inside the transaction; enforce one decision per assignment. Failed operations roll back without success events.
 
 Audit snapshots contain workflow state, including status and active stage, not whole user records or credentials. Capture actor, action, server timestamp, request ID, previous state and new state. Submission has null previous state. Expose no audit update/delete routes. Existing PostgreSQL triggers reject audit updates, deletes and truncates. A privileged database owner can still alter database protections.
@@ -76,6 +90,6 @@ See docs/API.md for key format/normalization and docs/database.md for receipt sc
 
 The admin overview groups real request counts by status and counts active users. Admin user listing exposes active status and role sets; replacement retains the last-active-admin and pending-assignment safeguards. The audit API reads append-only request events and supports request category, acted-on stage, event-state, UTC date and inclusive date-range filters. Role changes are not request audit events because the current AuditEvent requires a request ID.
 
-Development seeding creates ten active `example.com` demo accounts with per-account bcrypt hashes and four deliberate demonstration requests. Legacy integration users and fixture requests are created only when the explicitly confirmed target database is `aegiscore_test`. Ordinary seeding never removes unrelated records. The explicit `db:demo-reset-fixtures` command removes only recognized legacy fixture requests/accounts after a confirmation flag and only from `aegiscore_demo`. Demo plaintext passwords are generated into an ignored local file with role, email and password columns; no plaintext demo password is committed or logged. The seed requires an explicit matching `SEED_TARGET_DATABASE` and refuses the normal database name `aegiscore`. See the README for setup instructions.
+Development seeding creates ten active `example.com` demo accounts with per-account bcrypt hashes. On `aegiscore`, seeding requires the explicit process-only `ALLOW_AEGISCORE_SEED=1` confirmation and creates no requests; optional `aegiscore_demo` receives four deliberate examples. Legacy integration users and fixture requests are created only when the target is `aegiscore_test`. Ordinary seeding never removes unrelated records. The explicit `db:demo-reset-fixtures` command removes only recognized legacy fixture requests/accounts after a confirmation flag and only from `aegiscore_demo`. Demo plaintext passwords are generated into an ignored local file with role, email and password columns; no plaintext demo password is committed or logged. See the README for setup instructions.
 
 Admin reassignment uses existing audit request, actor, stage, timestamp and previous/new state columns. `APPROVER_REASSIGNED` stores prior/new approver IDs in `newState`; the append-only trigger remains unchanged.
