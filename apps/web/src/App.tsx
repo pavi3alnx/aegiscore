@@ -11,11 +11,20 @@ import { RequestDetailsPage } from "./features/requests/RequestDetailsPage";
 import { AdminDashboardPage } from "./features/admin/AdminDashboardPage";
 import { AdminUsersPage } from "./features/admin/AdminUsersPage";
 import { AdminAuditPage } from "./features/admin/AdminAuditPage";
+import { AdminRequestsPage } from "./features/admin/AdminRequestsPage";
+import { AdminRequestDetailsPage } from "./features/admin/AdminRequestDetailsPage";
 function Home() {
   const { user } = useAuth();
   return <Navigate replace to={user ? homeFor(user) : "/login"} />;
 }
 export function App() {
+  const { isRestoring } = useAuth();
+  if (isRestoring)
+    return (
+      <main className="p-6 text-sm text-muted" role="status">
+        Restoring your session…
+      </main>
+    );
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
@@ -41,9 +50,9 @@ export function App() {
                     <AdminUsersPage />
                   ) : r.path === "/admin/audit" ? (
                     <AdminAuditPage />
-                  ) : ["/requests", "/dashboard/requester"].includes(r.path) ? (
+                  ) : r.path === "/requests" ? (
                     <RequestListPage key={r.path} title={r.label} />
-                  ) : ["/approvals", "/dashboard/approver"].includes(r.path) ? (
+                  ) : r.path === "/approvals" ? (
                     <RequestListPage key={r.path} inbox title={r.label} />
                   ) : (
                     <ProfilePage />
@@ -52,6 +61,25 @@ export function App() {
               />
             </Route>
           ))}
+          <Route element={<ProtectedRoute roles={["REQUESTER"]} />}>
+            <Route
+              path="/dashboard/requester"
+              element={<Navigate replace to="/requests" />}
+            />
+          </Route>
+          <Route element={<ProtectedRoute roles={["APPROVER"]} />}>
+            <Route
+              path="/dashboard/approver"
+              element={<Navigate replace to="/approvals" />}
+            />
+          </Route>
+          <Route element={<ProtectedRoute roles={["ADMIN"]} />}>
+            <Route path="/admin/requests" element={<AdminRequestsPage />} />
+            <Route
+              path="/admin/requests/:id"
+              element={<AdminRequestDetailsPage />}
+            />
+          </Route>
           <Route path="/requests/:id" element={<RequestDetailsPage />} />
           <Route path="/" element={<Home />} />
           <Route

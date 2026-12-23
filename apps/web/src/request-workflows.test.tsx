@@ -159,7 +159,7 @@ describe("requester workspace", () => {
     const u = await form();
     await u.click(screen.getByRole("button", { name: "Submit request" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "positive decimal",
+      "Amount must be positive",
     );
     await fill(u);
     expect(screen.queryByLabelText("Stage 2 approver")).not.toBeInTheDocument();
@@ -173,7 +173,7 @@ describe("requester workspace", () => {
     expect(screen.queryByLabelText("Stage 1 approver")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Stage 2 approver")).not.toBeInTheDocument();
     expect(
-      screen.getByText("One approval stage for amounts up to 10,000"),
+      screen.getByText("One approval stage required (amount up to 10,000)."),
     ).toBeVisible();
     fetchMock.mockResolvedValueOnce(response({ request: record }));
     await u.click(screen.getByRole("button", { name: "Submit request" }));
@@ -190,7 +190,9 @@ describe("requester workspace", () => {
   it("shows two approval stages above 10000", async () => {
     const u = await form();
     await fill(u, "10001");
-    expect(screen.getByText("Two approval stages required")).toBeVisible();
+    expect(
+      screen.getByText("Two distinct approval stages required."),
+    ).toBeVisible();
   });
   it("retries submission with the same idempotency key and navigates after confirmed success", async () => {
     const u = await form();

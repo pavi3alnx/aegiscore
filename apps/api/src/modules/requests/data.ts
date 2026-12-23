@@ -1,6 +1,6 @@
 import type { Prisma, RoleName } from "../../generated/prisma/client.js";
 import { ApiError } from "../../lib/errors.js";
-export const person = { id: true, displayName: true } as const;
+export const person = { id: true, displayName: true, email: true } as const;
 export const details = {
   requester: { select: person },
   assignments: {

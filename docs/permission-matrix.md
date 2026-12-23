@@ -14,6 +14,8 @@ Roles are additive. Resource ownership, active assignment and workflow-state res
 | View/filter request audit | No | No | Yes |
 | Edit/delete audit events | Never | Never | Never |
 
+Administrators also have the all-request listing and detail endpoints, including requests assigned to other approvers. They may reassign only an undecided stage on a pending request, subject to active APPROVER eligibility, requester exclusion, distinct stage approvers, current-version matching and the existing transaction lock. Each successful reassignment appends an `APPROVER_REASSIGNED` request audit event. It does not grant the administrator approval decision rights.
+
 All routes except login require authentication. The server reloads active status and roles from the database, and enforces authorization independently of frontend navigation. Role changes are serialized and the caller's active ADMIN role is rechecked in the transaction.
 
 Role replacement cannot remove the final active ADMIN. Removing APPROVER is rejected while any undecided assignment belongs to a PENDING request, including an assignment waiting for stage 2. There is no user deactivation endpoint.

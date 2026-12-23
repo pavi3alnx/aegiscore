@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Save, Users } from "lucide-react";
 import {
   Button,
@@ -29,6 +29,7 @@ export function AdminUsersPage() {
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState("");
+  const saveInFlight = useRef(new Set<string>());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -74,6 +75,8 @@ export function AdminUsersPage() {
 
   async function save(account: AdminUser) {
     const roles = drafts[account.id] ?? account.roles;
+    if (saveInFlight.current.has(account.id)) return;
+    saveInFlight.current.add(account.id);
     setSaving(account.id);
     setFeedback((value) => ({ ...value, [account.id]: "" }));
     try {
@@ -100,6 +103,7 @@ export function AdminUsersPage() {
           e instanceof Error ? e.message : "Unable to update roles.",
       }));
     } finally {
+      saveInFlight.current.delete(account.id);
       setSaving("");
     }
   }
@@ -201,12 +205,17 @@ export function AdminUsersPage() {
                     <div className="min-w-40 space-y-2">
                       <Button
                         primary
-                        disabled={!changed || saving === account.id}
+                        disabled={!changed || saving === account.id || !!saving}
+                        aria-busy={saving === account.id}
                         onClick={() => void save(account)}
                       >
                         <span className="inline-flex items-center gap-2">
                           <Save size={15} aria-hidden="true" />
-                          {saving === account.id ? "Saving…" : "Save roles"}
+                          {saving === account.id
+                            ? "Saving…"
+                            : changed
+                              ? "Save roles"
+                              : "Saved"}
                         </span>
                       </Button>
                       {feedback[account.id] && (

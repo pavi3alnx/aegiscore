@@ -1,5 +1,6 @@
 import { api } from "./api";
 import type { Role } from "../types/auth";
+import type { RequestRecord, Decision } from "../types/requests";
 
 export interface AdminOverview {
   totalRequests: number;
@@ -44,6 +45,68 @@ export interface AuditFilters {
   limit?: number;
   cursor?: string;
 }
+
+export interface AdminPerson {
+  id: string;
+  displayName: string;
+  email: string;
+}
+
+export interface AdminAssignment {
+  id: string;
+  stage: number;
+  approverId: string;
+  approver: AdminPerson;
+  decision: (Decision & { actor: AdminPerson }) | null;
+}
+
+export type AdminRequest = Omit<RequestRecord, "requester" | "assignments"> & {
+  requester: AdminPerson;
+  assignments: AdminAssignment[];
+};
+
+export interface AdminRequestPage {
+  requests: AdminRequest[];
+  nextCursor: string | null;
+}
+
+export type AdminAuditEvent = Omit<AuditEvent, "actor" | "request"> & {
+  actor: AdminPerson;
+};
+
+export const getAdminRequests = (
+  filters: { status?: string; cursor?: string } = {},
+) => {
+  const query = new URLSearchParams({ limit: "20" });
+  if (filters.status) query.set("status", filters.status);
+  if (filters.cursor) query.set("cursor", filters.cursor);
+  return api<AdminRequestPage>(`/admin/requests?${query}`);
+};
+
+export const getAdminRequest = (id: string, signal?: AbortSignal) =>
+  api<{
+    request: AdminRequest;
+    decisions: (Decision & { actor: AdminPerson })[];
+    auditEvents: AdminAuditEvent[];
+  }>(`/admin/requests/${encodeURIComponent(id)}`, { signal });
+
+export const getEligibleApprovers = () =>
+  api<{ approvers: AdminPerson[] }>("/admin/approvers");
+
+export const reassignApprover = (
+  id: string,
+  stage: number,
+  approverId: string,
+  version: number,
+) =>
+  api<{ assignment: AdminAssignment }>(
+    `/admin/requests/${encodeURIComponent(id)}/assignments/${stage}`,
+    {
+      method: "PUT",
+      body: { approverId },
+      headers: { "If-Match": `"${version}"` },
+    },
+  );
 
 export const getAdminOverview = () => api<AdminOverview>("/admin/overview");
 

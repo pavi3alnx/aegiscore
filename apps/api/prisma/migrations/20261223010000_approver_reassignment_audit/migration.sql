@@ -1,0 +1,8 @@
+ALTER TYPE "AuditAction" ADD VALUE 'APPROVER_REASSIGNED';
+
+ALTER TABLE audit_events DROP CONSTRAINT audit_action_stage;
+ALTER TABLE audit_events ADD CONSTRAINT audit_action_stage CHECK (
+  (action::text = 'REQUEST_SUBMITTED' AND stage IS NULL) OR
+  (action::text IN ('STAGE_APPROVED','APPROVAL_GRANTED','APPROVAL_STAGE_ADVANCED','REQUEST_APPROVED','REQUEST_REJECTED') AND stage IS NOT NULL AND stage IN (1,2)) OR
+  (action::text = 'APPROVER_REASSIGNED' AND stage IS NOT NULL AND stage IN (1,2))
+);

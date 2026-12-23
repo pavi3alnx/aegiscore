@@ -1,6 +1,7 @@
 export interface Person {
   id: string;
   displayName: string;
+  email?: string;
 }
 export type Status = "PENDING" | "APPROVED" | "REJECTED";
 export interface Decision {

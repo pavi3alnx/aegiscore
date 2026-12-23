@@ -74,6 +74,7 @@ async function login() {
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockReset();
+  window.sessionStorage.clear();
   window.matchMedia = vi.fn().mockReturnValue({
     matches: true,
     addEventListener: vi.fn(),
@@ -115,9 +116,9 @@ describe("authentication and authorization", () => {
     expect(screen.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   });
   it.each([
-    [["REQUESTER"], "Requester Dashboard", "Approval Inbox"],
-    [["APPROVER"], "Approver Dashboard", "User Management"],
-    [["ADMIN"], "Admin Dashboard", "New Request"],
+    [["REQUESTER"], "My Requests", "Audit Logs"],
+    [["APPROVER"], "Approval Inbox", "User Management"],
+    [["ADMIN"], "Admin Dashboard", "Approval Inbox"],
   ] as [Role[], string, string][])(
     "redirects roles %j and filters navigation",
     async (roles, title, hidden) => {
@@ -132,7 +133,13 @@ describe("authentication and authorization", () => {
         "Bearer test-token",
       );
       expect(localStorage.length).toBe(0);
-      expect(sessionStorage.length).toBe(0);
+      expect(sessionStorage.length).toBe(1);
+      expect(
+        JSON.parse(sessionStorage.getItem("aegiscore.auth.session")!),
+      ).toMatchObject({
+        accessToken: "test-token",
+        expiresAt: expect.any(Number),
+      });
     },
   );
   it("shows all granted role navigation for multi-role users", async () => {
@@ -144,6 +151,86 @@ describe("authentication and authorization", () => {
     ).toBeVisible();
     expect(screen.getByRole("link", { name: "New Request" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Approval Inbox" })).toBeVisible();
+  });
+  it("shows requester and approver workspaces to users with both roles", async () => {
+    successful(["REQUESTER", "APPROVER"]);
+    fetchMock.mockResolvedValueOnce(
+      response({ requests: [], nextCursor: null }),
+    );
+    mount();
+    const u = await login();
+    expect(
+      await screen.findByRole("heading", { name: "My Requests" }),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Approval Inbox" })).toBeVisible();
+    await u.click(screen.getByRole("link", { name: "Approval Inbox" }));
+    expect(
+      await screen.findByRole("heading", { name: "Approval Inbox" }),
+    ).toBeVisible();
+  });
+  it("restores an authenticated session and current roles after a page refresh", async () => {
+    successful(["ADMIN"]);
+    const firstPage = mount();
+    await login();
+    await screen.findByRole("heading", { name: "Admin Dashboard" });
+    expect(sessionStorage.getItem("aegiscore.auth.session")).not.toBeNull();
+
+    firstPage.unmount();
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(response({ user: user(["REQUESTER", "ADMIN"]) }))
+      .mockResolvedValueOnce(
+        response({
+          totalRequests: 0,
+          pendingRequests: 0,
+          approvedRequests: 0,
+          rejectedRequests: 0,
+          activeUsers: 1,
+          byStatus: { PENDING: 0, APPROVED: 0, REJECTED: 0 },
+        }),
+      );
+    mount("/");
+
+    expect(
+      await screen.findByRole("heading", { name: "Admin Dashboard" }),
+    ).toBeVisible();
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe(
+      "Bearer test-token",
+    );
+    expect(screen.getByRole("link", { name: "New Request" })).toBeVisible();
+  });
+  it("clears an expired stored session without sending it to the API", async () => {
+    sessionStorage.setItem(
+      "aegiscore.auth.session",
+      JSON.stringify({
+        accessToken: "expired-token",
+        expiresAt: Date.now() - 1,
+      }),
+    );
+    mount("/");
+
+    expect(
+      await screen.findByRole("heading", { name: "Welcome back" }),
+    ).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("aegiscore.auth.session")).toBeNull();
+  });
+  it("opens the status-filtered admin request listing from a dashboard summary", async () => {
+    successful(["ADMIN"]);
+    fetchMock.mockResolvedValueOnce(
+      response({ requests: [], nextCursor: null }),
+    );
+    mount();
+    const u = await login();
+    await screen.findByRole("heading", { name: "Admin Dashboard" });
+    await u.click(await screen.findByRole("link", { name: /Pending/ }));
+    expect(
+      await screen.findByRole("heading", { name: "Requests" }),
+    ).toBeVisible();
+    const listCall = fetchMock.mock.calls.find((call) =>
+      String(call[0]).includes("/admin/requests?"),
+    );
+    expect(String(listCall?.[0])).toContain("status=PENDING");
   });
   it("loads admin users and saves multiple role changes", async () => {
     successful(["ADMIN"]);
@@ -171,6 +258,9 @@ describe("authentication and authorization", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Roles updated successfully",
     );
+    const saved = screen.getByRole("button", { name: "Saved" });
+    expect(saved).toBeDisabled();
+    expect(saved).toHaveAttribute("aria-busy", "false");
     const update = fetchMock.mock.calls.find((call) =>
       call[0].endsWith(`/users/${account.id}/roles`),
     );
@@ -178,6 +268,36 @@ describe("authentication and authorization", () => {
     expect(JSON.parse(update?.[1].body)).toEqual({
       roles: ["REQUESTER", "APPROVER"],
     });
+  });
+  it("clears role-save loading and allows retry after an API failure", async () => {
+    successful(["ADMIN"]);
+    const account = {
+      id: "33333333-3333-4333-8333-333333333333",
+      email: "staff@example.com",
+      displayName: "Staff Member",
+      isActive: true,
+      roles: ["REQUESTER"],
+    };
+    fetchMock
+      .mockResolvedValueOnce(response({ users: [account], nextCursor: null }))
+      .mockResolvedValueOnce(
+        response({ error: { message: "Role update failed" } }, 409),
+      );
+    mount();
+    const u = await login();
+    await screen.findByRole("heading", { name: "Admin Dashboard" });
+    await u.click(screen.getByRole("link", { name: "User Management" }));
+    await screen.findByText("Staff Member");
+    await u.click(
+      screen.getByRole("checkbox", { name: "APPROVER role for Staff Member" }),
+    );
+    await u.click(screen.getByRole("button", { name: "Save roles" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Role update failed",
+    );
+    const retry = screen.getByRole("button", { name: "Save roles" });
+    expect(retry).toBeEnabled();
+    expect(retry).toHaveAttribute("aria-busy", "false");
   });
   it("applies audit filters through the admin API", async () => {
     successful(["ADMIN"]);
@@ -221,7 +341,7 @@ describe("authentication and authorization", () => {
     successful(["REQUESTER"]);
     mount("/login", true);
     const u = await login();
-    await screen.findByRole("heading", { name: "Requester Dashboard" });
+    await screen.findByRole("heading", { name: "My Requests" });
     await u.click(screen.getByRole("link", { name: "Test restricted route" }));
     expect(
       await screen.findByRole("heading", { name: "Access restricted" }),
@@ -233,7 +353,7 @@ describe("authentication and authorization", () => {
     fetchMock.mockResolvedValueOnce(response(null, 204));
     mount();
     const u = await login();
-    await screen.findByRole("heading", { name: "Requester Dashboard" });
+    await screen.findByRole("heading", { name: "My Requests" });
     await u.click(screen.getByRole("button", { name: "Sign out" }));
     expect(
       await screen.findByRole("heading", { name: "Welcome back" }),
@@ -242,13 +362,14 @@ describe("authentication and authorization", () => {
     expect(fetchMock.mock.calls[3][1].headers.Authorization).toBe(
       "Bearer test-token",
     );
+    expect(sessionStorage.getItem("aegiscore.auth.session")).toBeNull();
   });
   it("retains a session and displays retry feedback when logout fails", async () => {
     successful(["REQUESTER"]);
     fetchMock.mockResolvedValueOnce(response({}, 500));
     mount();
     const u = await login();
-    await screen.findByRole("heading", { name: "Requester Dashboard" });
+    await screen.findByRole("heading", { name: "My Requests" });
     await u.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Sign out could not be confirmed",
@@ -273,6 +394,7 @@ describe("authentication and authorization", () => {
     await login();
     expect(await screen.findByRole("alert")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+    expect(sessionStorage.getItem("aegiscore.auth.session")).toBeNull();
   });
 });
 describe("reusable UI", () => {

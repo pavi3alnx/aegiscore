@@ -1,50 +1,120 @@
-# Entity relationship and data rules
+# Entity relationship diagram and database model
 
-The Prisma schema is `apps/api/prisma/schema.prisma`. PostgreSQL migrations are the source of truth for checks, generated request references, and append-only audit protection that Prisma cannot express directly.
+The diagram and table details below are checked against `apps/api/prisma/schema.prisma` and the applied PostgreSQL migrations. A read-only inspection of local `aegiscore` on 2026-12-23 confirmed all ten application tables, the documented enum values, six applied migrations, and the append-only trigger definition. Prisma-generated migrations remain authoritative for SQL checks, the reference function, and trigger behavior.
 
 ```mermaid
 erDiagram
-  users ||--o{ user_roles : holds
+  users {
+    UUID id PK
+    STRING email UK
+    STRING password_hash
+    STRING display_name
+    BOOLEAN is_active
+    TIMESTAMPTZ created_at
+  }
+  roles {
+    UUID id PK
+    ROLE_NAME name UK
+  }
+  user_roles {
+    UUID user_id PK, FK
+    UUID role_id PK, FK
+  }
+  requests {
+    UUID id PK
+    STRING reference UK
+    INTEGER version
+    UUID requester_id FK
+    REQUEST_TYPE type
+    STRING category
+    STRING reason
+    DECIMAL_18_2 amount
+    REQUEST_STATUS status
+    INTEGER required_stages
+    INTEGER active_stage
+    TIMESTAMPTZ submitted_at
+    TIMESTAMPTZ updated_at
+  }
+  approval_assignments {
+    UUID id PK
+    UUID request_id FK
+    INTEGER stage
+    UUID approver_id FK
+  }
+  approval_decisions {
+    UUID id PK
+    UUID assignment_id FK, UK
+    UUID actor_id FK
+    INTEGER stage
+    DECISION_OUTCOME outcome
+    STRING rejection_reason
+    TIMESTAMPTZ decided_at
+  }
+  audit_events {
+    UUID id PK
+    UUID actor_id FK
+    AUDIT_ACTION action
+    UUID request_id FK
+    TIMESTAMPTZ occurred_at
+    INTEGER stage
+    JSON previous_state
+    JSON new_state
+  }
+  revoked_tokens {
+    CHAR_64 token_hash PK
+    TIMESTAMPTZ expires_at
+  }
+  submission_receipts {
+    UUID requester_id PK, FK
+    VARCHAR_128 key PK
+    CHAR_64 payload_hash
+    UUID request_id FK
+    JSON response
+    TIMESTAMPTZ created_at
+  }
+  users ||--o{ user_roles : has
   roles ||--o{ user_roles : grants
   users ||--o{ requests : submits
-  requests ||--|{ approval_assignments : requires
-  users ||--o{ approval_assignments : assigned
-  approval_assignments ||--o| approval_decisions : receives
-  users ||--o{ approval_decisions : decides
-  requests ||--|{ audit_events : records
-  users ||--o{ audit_events : acts
-  users ||--o{ submission_receipts : owns
-  requests ||--o{ submission_receipts : replays
+  requests ||--o{ approval_assignments : has
+  users ||--o{ approval_assignments : receives
+  approval_assignments ||--o| approval_decisions : has
+  users ||--o{ approval_decisions : acts
+  requests ||--o{ audit_events : records
+  users ||--o{ audit_events : authors
+  users ||--o{ submission_receipts : submits
+  requests ||--o{ submission_receipts : references
 ```
 
-| Entity / table | Fields and constraints |
-| --- | --- |
-| User / `users` | UUID primary key, unique email, bcrypt `password_hash`, `display_name`, `is_active`, UTC creation timestamp |
-| Role / `roles` | UUID primary key, unique name: REQUESTER, APPROVER, ADMIN |
-| UserRole / `user_roles` | User and role foreign keys; composite primary key supports multiple roles per user |
-| Request / `requests` | UUID primary key, unique database-generated display `reference`, integer `version` default 1, requester foreign key, type EXPENSE/ACCESS, separate category and reason, positive `decimal(18,2)` amount, PENDING/APPROVED/REJECTED status, required stages, active stage, submitted and updated timestamps |
-| ApprovalAssignment / `approval_assignments` | UUID primary key, request foreign key, stage and approver foreign key; unique request/stage and request/approver pairs |
-| ApprovalDecision / `approval_decisions` | UUID primary key, unique assignment foreign key, assigned actor, stage, APPROVED/REJECTED outcome, rejection reason, UTC decision time; composite foreign key matches actor and stage to the assignment |
-| AuditEvent / `audit_events` | UUID primary key, actor and request foreign keys, action, UTC event time, nullable acted-on stage, nullable previous-state JSON, new-state JSON |
-| SubmissionReceipt / `submission_receipts` | Requester/key composite primary key, normalized-payload SHA-256 digest, request foreign key, original safe response JSON and creation timestamp |
-| RevokedToken / `revoked_tokens` | SHA-256 token digest primary key and expiry timestamp; raw bearer tokens are not stored |
+`revoked_tokens` is intentionally standalone: it stores a SHA-256 digest and expiry, not a user foreign key or raw token. It is not connected to the diagram.
 
-## Integrity and workflow rules
+## Tables
 
-- PostgreSQL checks enforce positive amounts, valid stage values, threshold/stage-count consistency, terminal active-stage consistency, and a meaningful rejection reason.
-- Requests at or below 10,000 have one stage. Requests above 10,000 have two distinct approvers.
-- The backend automatically selects active APPROVER users. It excludes the requester, counts every undecided assignment on a PENDING request (including a waiting later stage), and breaks equal workloads by ascending stable user ID. Stage 2 is actionable only after stage 1 approval.
-- Only the assigned approver can decide an active stage. The requester cannot approve their own request. These cross-table rules are enforced in the transactional service, not by ordinary CHECK constraints.
-- `category` and `reason` are separate fields. Request `submitted_at` is server-recorded. `rejection_reason` is separate and required when the outcome is rejected.
-- Decimal amounts remain decimal strings in API JSON and use Prisma Decimal in the backend. Floating-point arithmetic is not used.
-- Foreign keys restrict deletion of referenced users, requests, assignments and history. No cascade deletes are used for business history.
+| PostgreSQL table       | Columns and constraints (Prisma names in parentheses where mapped)                                                                                                                                                                                                                                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`                | `id` UUID PK; `email` unique; `password_hash`; `display_name`; `is_active` default true; `created_at` UTC timestamptz.                                                                                                                                                                                                                                        |
+| `roles`                | `id` UUID PK; `name` unique `RoleName` enum (`REQUESTER`, `APPROVER`, `ADMIN`).                                                                                                                                                                                                                                                                               |
+| `user_roles`           | `user_id`, `role_id` UUID FKs; composite PK `(user_id, role_id)`; role lookup index. Enables multiple roles per user.                                                                                                                                                                                                                                         |
+| `requests`             | `id` UUID PK; `reference` unique, DB-generated; `version` integer default 1; `requester_id` FK; `type` `EXPENSE`/`ACCESS`; separate `category` and `reason`; positive `amount` numeric(18,2); `status` `PENDING`/`APPROVED`/`REJECTED`; `required_stages`; nullable `active_stage`; `submitted_at`, `updated_at` UTC timestamptz. Requester/submission index. |
+| `approval_assignments` | `id` UUID PK; `request_id` FK; stage; `approver_id` FK. Unique `(request_id, stage)`, `(request_id, approver_id)`, and `(id, approver_id, stage)`; approver/request index.                                                                                                                                                                                    |
+| `approval_decisions`   | `id` UUID PK; unique `assignment_id`; `actor_id` FK; stage; `outcome` enum; nullable `rejection_reason`; UTC `decided_at`. Composite FK `(assignment_id, actor_id, stage)` references assignment `(id, approver_id, stage)`. Unique `(assignment_id, actor_id, stage)` and actor index.                                                                       |
+| `audit_events`         | `id` UUID PK; `actor_id`, `request_id` FKs; `action` `AuditAction`; UTC `occurred_at`; nullable stage and previous-state JSON; required new-state JSON. Indexes on request/time, time, and actor. A PostgreSQL statement trigger rejects UPDATE, DELETE, and TRUNCATE.                                                                                        |
+| `revoked_tokens`       | `token_hash` fixed char(64) PK; UTC `expires_at`; expiry index. Raw bearer tokens are not stored.                                                                                                                                                                                                                                                             |
+| `submission_receipts`  | composite PK `(requester_id, key)`; requester and request FKs; SHA-256 `payload_hash`; saved response JSON; UTC `created_at`; key-format check and request index.                                                                                                                                                                                             |
 
-## Indexes, references and audit history
+## Enums and integrity rules
 
-Indexes cover requester history, approver assignment lookup, role lookup, audit request/time queries, audit event time, decision actor lookup, and submission receipt request lookup.
+PostgreSQL enum values verified in local `aegiscore`:
 
-Request UUID remains the internal identifier. PostgreSQL generates a unique human-readable reference such as `AEG-REQ-2026-00001` using a non-cycling sequence; rollback gaps are valid. The frontend cannot submit a trusted reference. `version` starts at 1 and the approval service compares and increments it atomically for optimistic concurrency.
+- `RoleName`: `REQUESTER`, `APPROVER`, `ADMIN`.
+- `RequestType`: `EXPENSE`, `ACCESS`.
+- `RequestStatus`: `PENDING`, `APPROVED`, `REJECTED`.
+- `DecisionOutcome`: `APPROVED`, `REJECTED`.
+- `AuditAction`: `REQUEST_SUBMITTED`, `STAGE_APPROVED`, `REQUEST_REJECTED`, `APPROVAL_GRANTED`, `APPROVAL_STAGE_ADVANCED`, `REQUEST_APPROVED`, `APPROVER_REASSIGNED`.
 
-Audit events capture actor, action, request, timestamp and before/after workflow snapshots. Database triggers reject UPDATE, DELETE and TRUNCATE. API audit routes are read-only. Role replacement is not stored in `audit_events` because that model requires a request reference; general administrative events would need a separate model decision and migration.
+SQL checks enforce positive amounts, amount/stage thresholds, allowed stage values, terminal versus active-stage consistency, rejection-reason presence, audit action/stage consistency, and idempotency-key format. Foreign keys use restrictive deletion. A unique decision assignment prevents more than one decision per stage assignment.
 
-The development seed contains ten demo accounts at reserved `example.com` addresses with 2 ADMIN, 3 REQUESTER, and 5 APPROVER accounts, plus four separate legacy integration fixtures. Demo plaintext credentials exist only in the ignored local `apps/api/.demo-credentials.txt`; the database stores bcrypt hashes. See the [README setup and demo guide](../README.md#local-setup).
+Requests at or below 10,000 require one stage; requests above 10,000 require two distinct approvers. The service selects active APPROVER users, excludes the requester, counts every undecided assignment on PENDING requests (including later waiting stages), and breaks ties by ascending stable user ID. Stage 2 is not actionable before Stage 1 approval. These cross-row authorization and workflow rules are enforced transactionally by the API, not by ordinary SQL CHECK constraints.
+
+Amounts use Prisma Decimal / PostgreSQL `numeric(18,2)`; API amounts are decimal strings and avoid floating-point arithmetic. Request UUIDs are internal identifiers. A PostgreSQL function and non-cycling sequence generate unique references such as `AEG-REQ-2026-00001`; sequence gaps after rollbacks are valid. `version` defaults to 1 and is used in optimistic concurrency checks.
+
+Audit rows are append-only through the database trigger. Reassignment records `APPROVER_REASSIGNED` with the actor, request, stage, prior/new workflow snapshots, and prior/new approver IDs; it does not edit old events or decisions. General user role changes are not request audit events because `audit_events.request_id` is required. See [database setup](database.md) and [API contracts](API.md).

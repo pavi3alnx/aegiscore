@@ -16,7 +16,7 @@ export function readAuthConfig(
     throw new Error(
       "JWT_SECRET must be a non-placeholder secret of at least 32 bytes",
     );
-  const ttl = Number(env.JWT_TTL_SECONDS ?? "900");
+  const ttl = Number(env.JWT_TTL_SECONDS ?? "3600");
   if (!Number.isInteger(ttl) || ttl < 60 || ttl > 3600)
     throw new Error("JWT_TTL_SECONDS must be an integer from 60 to 3600");
   const issuer = env.JWT_ISSUER?.trim();

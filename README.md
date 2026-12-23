@@ -10,7 +10,7 @@ AegisCore is an approval workflow and audit management application. Requesters s
 - Admin request overview, user role management, and append-only request audit search.
 - PostgreSQL/Prisma persistence with integrity constraints and audit immutability protections.
 
-See [architecture](docs/architecture.md), [ERD](docs/ERD.md), [permissions](docs/permission-matrix.md), and [API contracts](docs/API.md) for details.
+See [architecture](docs/architecture.md), the [ERD source](docs/ERD.md) and its [PNG diagram](docs/ERD.png), [permissions](docs/permission-matrix.md), and [API contracts](docs/API.md) for details.
 
 ## Requirements
 
@@ -32,7 +32,7 @@ Use a dedicated development database. The seed script refuses to run against a d
    Copy-Item .env.example .env
    ```
 
-3. Edit `apps/api/.env` locally. Set `DATABASE_URL` to `aegiscore_demo`, keep `NODE_ENV=development`, set `SEED_TARGET_DATABASE=aegiscore_demo`, and replace `SEED_PASSWORD` with a random development-only password no longer than 72 UTF-8 bytes. Set `JWT_SECRET` to at least 32 random bytes and configure `JWT_ISSUER` and `JWT_AUDIENCE`. Do not commit `.env`.
+3. Edit `apps/api/.env` locally. Set `DATABASE_URL` to `aegiscore_demo`, keep `NODE_ENV=development`, and set `SEED_TARGET_DATABASE=aegiscore_demo`. Configure `JWT_SECRET` to at least 32 random bytes and set `JWT_ISSUER` and `JWT_AUDIENCE`. `SEED_PASSWORD` is used only when seeding `aegiscore_test` for backend integration fixtures; keep it within bcrypt's 72-byte limit. Never commit `.env`.
 
    If a database username or password contains URL-reserved characters, percent-encode that component in `DATABASE_URL`; do not encode the URL separators. Never print the URL when diagnosing configuration.
 
@@ -45,7 +45,7 @@ Use a dedicated development database. The seed script refuses to run against a d
    npm run db:seed
    ```
 
-   The plaintext demo credentials are saved to the ignored file `apps/api/.demo-credentials.txt`. The seed stores only bcrypt hashes. Repeated seeding upserts the ten demo accounts and roles and preserves existing request fixtures.
+   The plaintext demo credentials are saved to the ignored file `apps/api/.demo-credentials.txt`. Each line has role, email, and password columns; generated passwords are unique and about 19 characters. The seed stores only bcrypt hashes. Repeated seeding upserts the ten demo accounts and preserves request data already present.
 
 5. Start the API from `apps/api`:
 
@@ -66,7 +66,7 @@ Use a dedicated development database. The seed script refuses to run against a d
 
 ## Demo accounts
 
-The seed creates exactly ten active demo accounts at reserved `example.com` addresses. These are separate from four `@aegiscore.example` integration fixtures used by existing backend tests.
+The demo seed creates ten active accounts at reserved `example.com` addresses and four deliberate demonstration requests. Integration identities and test-only requests are seeded only into the explicitly selected `aegiscore_test` database, never into the demo seed.
 
 | Email                    | Role      |
 | ------------------------ | --------- |
@@ -81,9 +81,11 @@ The seed creates exactly ten active demo accounts at reserved `example.com` addr
 | `approver4@example.com`  | APPROVER  |
 | `approver5@example.com`  | APPROVER  |
 
-Each demo account has a distinct randomly generated password. Read the local ignored credential file on the same machine. The CLI prints only the file path/status, not passwords. To rotate all demo passwords intentionally, run `npm run db:demo-credentials -- --rotate` and then `npm run db:seed` against the same dedicated database. Protect the file like any other password list; do not share or commit it.
+Each demo account has a distinct randomly generated password. Read the local ignored credential file on the same machine; it includes the role and email beside each password. The CLI prints only file status, not passwords. To rotate all demo passwords intentionally, run `npm run db:demo-credentials -- --rotate` and then `npm run db:seed` against the same dedicated database. Protect the file like any other password list; do not share or commit it.
 
-The four legacy integration fixtures are `admin@aegiscore.example`, `requester@aegiscore.example`, `approver-one@aegiscore.example`, and `approver-two@aegiscore.example`. Their shared development-only password is supplied as `SEED_PASSWORD`; it is not used by the ten demo accounts.
+The four legacy integration fixtures (`admin@aegiscore.example`, `requester@aegiscore.example`, `approver-one@aegiscore.example`, and `approver-two@aegiscore.example`) are created only when `SEED_TARGET_DATABASE=aegiscore_test`. Their shared development-only password is supplied as `SEED_PASSWORD`; it is not used by the ten demo accounts. If the configured test password exceeds 72 UTF-8 bytes, set a temporary shorter test-only value in the PowerShell process used for seeding and tests. Do not weaken authentication or place a replacement in tracked files.
+
+Ordinary seeding never deletes accounts or requests. To remove the known legacy fixture rows from the dedicated demo database before reseeding deliberate demo requests, inspect the target and explicitly run `npm run db:demo-reset-fixtures -- --confirm-fixture-cleanup` with `DATABASE_URL` and `SEED_TARGET_DATABASE` both targeting `aegiscore_demo`. The command refuses any other database and stops if a known fixture ID/account is linked to unrelated records. It never removes the ten demo identities or credential file.
 
 ## Demo walkthrough
 
@@ -91,7 +93,7 @@ The four legacy integration fixtures are `admin@aegiscore.example`, `requester@a
 2. Submit an EXPENSE request for `2500.00`. The server chooses one active, least-loaded approver. Sign in as the returned approver and approve it.
 3. Submit an ACCESS request for `10001.00`. It receives two distinct approvers. The stage-two approver can act only after stage one is approved.
 4. Submit another request and have its assigned approver reject it with a reason. The reason is visible in authorized history.
-5. Sign in as an admin. Review live totals on Admin Dashboard, inspect the ten accounts and roles in User Management, and filter Audit Logs by category, stage, event state, or UTC date/date range.
+5. Sign in as an admin. Review clickable live totals on Admin Dashboard, filter the all-request list, inspect full request decisions/audit history, manage user roles and filter Audit Logs. An admin can reassign an undecided stage of a pending request to an active approver; the request version and appended audit record protect the change.
 
 Amounts at or below 10,000 require one stage; larger amounts require two distinct approvers. Workload counts every undecided assignment on a PENDING request, including later-stage assignments that are not active yet. Ties use ascending stable user ID. The requester is excluded from assignment. See [API details](docs/API.md) for idempotency, concurrency, error, and audit contracts.
 
@@ -126,6 +128,9 @@ All routes use the `/api/v1` prefix. Login is public; other routes require a bea
 | `GET /api/v1/approvals/inbox`                       | List pending assignments actionable by the approver.                    |
 | `POST /api/v1/requests/:id/decisions`               | Approve or reject an assigned active stage.                             |
 | `GET /api/v1/admin/overview`                        | Read live administrator dashboard totals.                               |
+| `GET /api/v1/admin/requests?status=...`             | List all requests, optionally filtered by status.                        |
+| `GET /api/v1/admin/requests/:id`                    | Read full admin request details, decisions and audit history.            |
+| `PUT /api/v1/admin/requests/:id/assignments/:stage` | Reassign an unfinished stage using a current `If-Match` version.         |
 | `GET /api/v1/users` / `PUT /api/v1/users/:id/roles` | List users and replace a user's roles as an administrator.              |
 | `GET /api/v1/audit`                                 | Filter append-only request audit events as an administrator.            |
 
@@ -155,11 +160,11 @@ npm run build
 npm run format:check
 ```
 
-Backend integration tests need an isolated seeded database. Set `DATABASE_URL` and `SEED_TARGET_DATABASE` to that same database and provide a development-only `SEED_PASSWORD`. Authentication tests mutate fixture roles/status temporarily and restore them; never run them against shared or production data. `demo:verify` exercises each generated demo credential through the real login endpoint and reports only a count.
+Backend integration tests use an isolated database named `aegiscore_test`; set process-local `DATABASE_URL` and `SEED_TARGET_DATABASE` to that exact target and provide a development-only `SEED_PASSWORD` within bcrypt's 72-byte limit. The seed creates fixtures there only. Authentication tests mutate fixture roles/status temporarily and restore them; never run them against shared or production data. `demo:verify` exercises each generated demo credential through the real login endpoint and reports only a count.
 
 ## Security and known limitations
 
-- The API, not frontend route guards, enforces roles and assigned-approver checks. Tokens stay in browser memory and logout revokes the presented token.
+- The API, not frontend route guards, enforces roles and assigned-approver checks. Access tokens stay in per-tab session storage, are revalidated through `/users/me` after a page reload, and are removed on expiry or logout; logout also revokes the presented token.
 - Audit events are append-only and tied to requests. Role replacements are protected but are not request audit events because the current event model requires a request reference.
 - No user deactivation, reassignment, refresh-token, registration, password-reset, or category-catalog feature is implemented.
 - Login rate limiting is process-local; multi-instance deployments need shared storage. Production TLS, runtime-role privilege separation, and deployment proxy configuration need separate verification.
@@ -167,4 +172,4 @@ Backend integration tests need an isolated seeded database. Set `DATABASE_URL` a
 
 ## AI assistance
 
-AI tools assisted with implementation drafts, documentation, test additions, and code review during this assessment. Changes were reviewed and relevant commands were run; this statement does not imply that every deployment condition or browser environment was verified. No production database or real user credentials were used for this task.
+AI coding assistance (Codex) and development tools including Git, Node.js/npm, PostgreSQL, Prisma, TypeScript, Vitest, and the API test runner were used during implementation, debugging, documentation, and testing support. AI-generated suggestions and edits were reviewed, and checks were run to the extent recorded in [test evidence](docs/REQUIREMENT-TEST-MAPPING.md). This does not claim every generated change or deployment environment was independently verified.

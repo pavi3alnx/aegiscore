@@ -13,6 +13,7 @@ import {
   type AuditEvent,
   type AuditFilters,
 } from "../../services/admin";
+import { auditDescription } from "../requests/validation";
 
 const initialFilters = {
   category: "",
@@ -215,7 +216,7 @@ export function AdminAuditPage() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="font-semibold">
-                        {event.action.replaceAll("_", " ")}
+                        {auditDescription(event.action, event.stage)}
                       </p>
                       <p className="mt-1 text-sm text-muted">
                         {event.request.reference} · {event.request.category} ·{" "}
