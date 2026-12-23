@@ -4,11 +4,12 @@ import { demoCredentialsPath, demoUsers } from "../src/lib/demo-users.js";
 
 const rotate = process.argv.includes("--rotate");
 const passwords = new Set<string>();
-const lines = demoUsers.map(({ email }) => {
-  let password = randomBytes(32).toString("hex");
-  while (passwords.has(password)) password = randomBytes(32).toString("hex");
+const lines = demoUsers.map(({ email, role }) => {
+  let password = randomBytes(14).toString("base64url");
+  while (passwords.has(password))
+    password = randomBytes(14).toString("base64url");
   passwords.add(password);
-  return `${email}=${password}`;
+  return `${role}\t${email}\t${password}`;
 });
 
 try {
@@ -18,7 +19,7 @@ try {
     flag: rotate ? "w" : "wx",
   });
   console.log(
-    `Generated credentials for ${demoUsers.length} demo users in the ignored local credential file.`,
+    `Generated role, email and unique password entries for ${demoUsers.length} demo users in the ignored local credential file.`,
   );
 } catch {
   console.error(

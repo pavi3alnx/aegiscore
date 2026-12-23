@@ -33,6 +33,276 @@ export function adminRoutes(db: PrismaClient) {
   const router = Router();
   router.use(requireRoles("ADMIN"));
 
+  router.get("/requests", async (req, res) => {
+    const query = req.query as Record<string, unknown>;
+    const allowed = new Set(["status", "limit", "cursor"]);
+    const limitRaw = query.limit ?? "20";
+    const limit = typeof limitRaw === "string" ? Number(limitRaw) : NaN;
+    const cursor = query.cursor;
+    const status = query.status;
+    if (
+      Object.keys(query).some((key) => !allowed.has(key)) ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      (status !== undefined &&
+        (typeof status !== "string" ||
+          !statuses.has(status as RequestStatus))) ||
+      (cursor !== undefined &&
+        (typeof cursor !== "string" || !uuid.test(cursor)))
+    )
+      throw new ApiError(
+        400,
+        "INVALID_INPUT",
+        "Invalid request filters or pagination",
+      );
+
+    const rows = await db.request.findMany({
+      where:
+        typeof status === "string" ? { status: status as RequestStatus } : {},
+      orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
+      take: limit + 1,
+      ...(typeof cursor === "string"
+        ? { cursor: { id: cursor }, skip: 1 }
+        : {}),
+      include: {
+        requester: { select: { id: true, displayName: true, email: true } },
+        assignments: {
+          orderBy: { stage: "asc" },
+          include: {
+            approver: { select: { id: true, displayName: true, email: true } },
+            decision: true,
+          },
+        },
+      },
+    });
+    const requests = rows.slice(0, limit);
+    res.json({
+      requests,
+      nextCursor: rows.length > limit ? requests[requests.length - 1].id : null,
+    });
+  });
+
+  router.get("/approvers", async (_req, res) => {
+    const approvers = await db.user.findMany({
+      where: {
+        isActive: true,
+        roles: { some: { role: { name: "APPROVER" } } },
+      },
+      orderBy: [{ displayName: "asc" }, { id: "asc" }],
+      select: { id: true, displayName: true, email: true },
+    });
+    res.json({ approvers });
+  });
+
+  router.get("/requests/:id", async (req, res) => {
+    const id = req.params.id;
+    if (typeof id !== "string" || !uuid.test(id))
+      throw new ApiError(400, "INVALID_INPUT", "Invalid request ID");
+    const result = await db.$transaction(
+      async (tx) => {
+        const request = await tx.request.findUnique({
+          where: { id },
+          include: {
+            requester: { select: { id: true, displayName: true, email: true } },
+            assignments: {
+              orderBy: { stage: "asc" },
+              include: {
+                approver: {
+                  select: { id: true, displayName: true, email: true },
+                },
+                decision: {
+                  include: {
+                    actor: {
+                      select: { id: true, displayName: true, email: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        });
+        if (!request) throw new ApiError(404, "NOT_FOUND", "Request not found");
+        const auditEvents = await tx.auditEvent.findMany({
+          where: { requestId: id },
+          orderBy: [{ occurredAt: "asc" }, { id: "asc" }],
+          include: {
+            actor: { select: { id: true, displayName: true, email: true } },
+          },
+        });
+        return {
+          request,
+          decisions: request.assignments.flatMap((a) =>
+            a.decision ? [a.decision] : [],
+          ),
+          auditEvents,
+        };
+      },
+      { isolationLevel: "RepeatableRead" },
+    );
+    res.set("ETag", `"${result.request.version}"`).json(result);
+  });
+
+  router.put("/requests/:id/assignments/:stage", async (req, res) => {
+    const id = req.params.id;
+    const stageRaw = req.params.stage;
+    const stage = stageRaw === "1" ? 1 : stageRaw === "2" ? 2 : NaN;
+    const approverId = req.body?.approverId;
+    const ifMatch = req.get("if-match");
+    const match = ifMatch && /^"([1-9]\d*)"$/.exec(ifMatch);
+    if (
+      typeof id !== "string" ||
+      !uuid.test(id) ||
+      ![1, 2].includes(stage) ||
+      typeof approverId !== "string" ||
+      !uuid.test(approverId) ||
+      !match
+    )
+      throw new ApiError(
+        400,
+        "INVALID_INPUT",
+        "Valid request, stage, approver and If-Match version are required",
+      );
+    const expectedVersion = Number(match[1]);
+
+    const result = await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(73103, 1)`;
+      await tx.$queryRaw`SELECT id FROM requests WHERE id = ${id}::uuid FOR UPDATE`;
+      const admin = await tx.user.findFirst({
+        where: {
+          id: req.identity!.id,
+          isActive: true,
+          roles: { some: { role: { name: "ADMIN" } } },
+        },
+        select: { id: true },
+      });
+      if (!admin)
+        throw new ApiError(
+          403,
+          "FORBIDDEN",
+          "Active administrator role required",
+        );
+      const current = await tx.request.findUnique({
+        where: { id },
+        include: {
+          assignments: {
+            orderBy: { stage: "asc" },
+            include: { decision: true },
+          },
+        },
+      });
+      if (!current) throw new ApiError(404, "NOT_FOUND", "Request not found");
+      if (current.version !== expectedVersion)
+        throw new ApiError(
+          409,
+          "STALE_REQUEST",
+          "Request changed; refresh before reassignment",
+        );
+      if (current.status !== "PENDING")
+        throw new ApiError(
+          409,
+          "REQUEST_CLOSED",
+          "Closed requests cannot be reassigned",
+        );
+      const assignment = current.assignments.find(
+        (item) => item.stage === stage,
+      );
+      if (!assignment || stage > current.requiredStages)
+        throw new ApiError(404, "NOT_FOUND", "Approval stage not found");
+      if (assignment.decision)
+        throw new ApiError(
+          409,
+          "STAGE_COMPLETED",
+          "A completed approval stage cannot be reassigned",
+        );
+      if (approverId === current.requesterId)
+        throw new ApiError(
+          400,
+          "INVALID_APPROVER",
+          "Requester cannot be assigned as approver",
+        );
+      if (
+        current.assignments.some(
+          (item) => item.stage !== stage && item.approverId === approverId,
+        )
+      )
+        throw new ApiError(
+          409,
+          "DUPLICATE_APPROVER",
+          "Two approval stages must have different approvers",
+        );
+      const eligible = await tx.user.findFirst({
+        where: {
+          id: approverId,
+          isActive: true,
+          roles: { some: { role: { name: "APPROVER" } } },
+        },
+        select: { id: true },
+      });
+      if (!eligible)
+        throw new ApiError(
+          400,
+          "INVALID_APPROVER",
+          "Approver must be an active user with the APPROVER role",
+        );
+      if (assignment.approverId === approverId)
+        throw new ApiError(
+          409,
+          "ASSIGNMENT_UNCHANGED",
+          "Stage already uses this approver",
+        );
+
+      const previousApproverId = assignment.approverId;
+      const changed = await tx.request.updateMany({
+        where: { id, status: "PENDING", version: expectedVersion },
+        data: { version: { increment: 1 } },
+      });
+      if (changed.count !== 1)
+        throw new ApiError(
+          409,
+          "STALE_REQUEST",
+          "Request changed; refresh before reassignment",
+        );
+      await tx.approvalAssignment.update({
+        where: { id: assignment.id },
+        data: { approverId },
+      });
+      const updated = await tx.request.findUniqueOrThrow({ where: { id } });
+      const event = await tx.auditEvent.create({
+        data: {
+          requestId: id,
+          actorId: req.identity!.id,
+          action: "APPROVER_REASSIGNED",
+          stage,
+          previousState: {
+            status: current.status,
+            activeStage: current.activeStage,
+            version: current.version,
+          },
+          newState: {
+            status: updated.status,
+            activeStage: updated.activeStage,
+            version: updated.version,
+            previousApproverId,
+            newApproverId: approverId,
+          },
+        },
+      });
+      return {
+        assignment: await tx.approvalAssignment.findUniqueOrThrow({
+          where: { id: assignment.id },
+          include: {
+            approver: {
+              select: { id: true, displayName: true, email: true },
+            },
+          },
+        }),
+        event,
+      };
+    });
+    res.json(result);
+  });
+
   router.get("/overview", async (_req, res) => {
     const result = await db.$transaction(
       async (tx) => {

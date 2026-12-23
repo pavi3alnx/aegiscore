@@ -57,13 +57,22 @@ export function parseDemoCredentials(contents: string): DemoCredentials {
   const credentials = new Map<string, string>();
   for (const line of contents.split(/\r?\n/)) {
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
-    const split = line.indexOf("=");
-    if (split < 1)
-      throw new Error("Demo credential file has an invalid line format");
-    const email = line.slice(0, split).trim().toLowerCase();
-    const password = line.slice(split + 1).trim();
+    const fields = line.trim().split(/\s+/);
+    const role = fields.length === 3 ? fields[0] : undefined;
+    const email = (
+      fields.length === 3 ? fields[1] : fields[0]?.split("=", 1)[0]
+    )
+      ?.trim()
+      .toLowerCase();
+    const password =
+      fields.length === 3
+        ? fields[2]
+        : fields[0]?.slice(fields[0].indexOf("=") + 1).trim();
+    const profile = demoUsers.find((user) => user.email === email);
     if (
-      !demoUsers.some((user) => user.email === email) ||
+      !email ||
+      !profile ||
+      (role !== undefined && role !== profile.role) ||
       !password ||
       Buffer.byteLength(password, "utf8") > 72 ||
       credentials.has(email)

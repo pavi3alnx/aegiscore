@@ -16,6 +16,7 @@ export type Identity = {
   id: string;
   email: string;
   displayName: string;
+  isActive: boolean;
   roles: RoleName[];
 };
 declare global {
@@ -135,6 +136,7 @@ export function createAuth(db: PrismaClient, config: AuthConfig) {
       id: user.id,
       email: user.email,
       displayName: user.displayName,
+      isActive: user.isActive,
       roles: user.roles.map((r) => r.role.name),
     };
     res.set("Cache-Control", "no-store");
