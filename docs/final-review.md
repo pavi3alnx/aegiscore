@@ -2,7 +2,7 @@
 
 Review date: 2026-12-23. This checklist compares the original Task 01 assessment requirements and the final-review checklist to the current implementation. “Verified” refers to the named tests or fresh-database evidence below; it does not imply a full manual browser accessibility review.
 
-**Current evidence note:** the clean-install, migration-count, browser, and dependency-audit results below are historical from the prior Task 10 review. For this submission review, use [TEST-EVIDENCE.md](TEST-EVIDENCE.md) as the current test matrix and result record. The current API audit was not refreshed successfully in that review.
+**Current evidence note:** the clean-install, migration-count, browser, and dependency-audit results below are historical from the prior Task 10 review. For this submission review, use [REQUIREMENT-TEST-MAPPING.md](REQUIREMENT-TEST-MAPPING.md) as the current test matrix and result record. The current API audit was not refreshed successfully in that review.
 
 ## Assessment compliance
 

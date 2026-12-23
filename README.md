@@ -10,7 +10,7 @@ AegisCore is an approval workflow and audit management application. Requesters s
 - Admin request overview, user role management, and append-only request audit search.
 - PostgreSQL/Prisma persistence with integrity constraints and audit immutability protections.
 
-See [architecture](docs/architecture.md), [ERD](docs/ERD.md), [permissions](docs/permission-matrix.md), and [API contracts](docs/API.md) for details.
+See [architecture](docs/architecture.md), the [ERD source](docs/ERD.md) and its [PNG diagram](docs/ERD.png), [permissions](docs/permission-matrix.md), and [API contracts](docs/API.md) for details.
 
 ## Requirements
 
@@ -172,4 +172,4 @@ Backend integration tests use an isolated database named `aegiscore_test`; set p
 
 ## AI assistance
 
-AI coding assistance (Codex) and development tools including Git, Node.js/npm, PostgreSQL, Prisma, TypeScript, Vitest, and the API test runner were used during implementation, debugging, documentation, and testing support. AI-generated suggestions and edits were reviewed, and checks were run to the extent recorded in [test evidence](docs/TEST-EVIDENCE.md). This does not claim every generated change or deployment environment was independently verified.
+AI coding assistance (Codex) and development tools including Git, Node.js/npm, PostgreSQL, Prisma, TypeScript, Vitest, and the API test runner were used during implementation, debugging, documentation, and testing support. AI-generated suggestions and edits were reviewed, and checks were run to the extent recorded in [test evidence](docs/REQUIREMENT-TEST-MAPPING.md). This does not claim every generated change or deployment environment was independently verified.

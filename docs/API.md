@@ -1,26 +1,135 @@
-﻿# API plan
+# API plan
 
-All paths use `/api/v1`. JSON request/response bodies; authenticated routes use a verified bearer JWT. Validate IDs, enum values, strings and pagination. Decimal amounts travel as strings, must be strictly positive, and use decimal(18,2) precision and decimal arithmetic without floating-point calculations. Authentication, user/role, request/workflow, admin overview and admin audit endpoints are implemented.
+## Implemented endpoint reference
 
-| Method and path | Authorization | Behavior |
-| --- | --- | --- |
-| POST /auth/login | Public | Verify credentials and return token; generic invalid-credential response |
-| GET /users/me | Authenticated | Current identity and roles |
-| POST /requests | REQUESTER | Submit type, category, reason and amount; server assigns eligible approvers; 201 with request |
-| GET /requests | REQUESTER | Paginated own history |
-| GET /approvals/inbox | APPROVER | Paginated own assigned, PENDING, active-stage requests |
-| POST /requests/:id/decisions | APPROVER plus assignment | Submit decision APPROVE/REJECT and rejectionReason for rejection; If-Match version required; stage inferred from active assignment; 201 with decision and resulting request state |
-| GET /requests/:id/history | Owner, assigned APPROVER or ADMIN | Request details, current status/activeStage, submittedAt, decisions (including rejectionReason), and ordered audit events |
-| GET /admin/overview | ADMIN | Real request totals by status and active-user count |
-| GET /admin/requests?status=&limit=&cursor= | ADMIN | Paginated all-request view; status is optional and accepts PENDING, APPROVED or REJECTED |
-| GET /admin/requests/:id | ADMIN | Request details with requester/approver identities, decisions, actors, rejection reasons and audit history |
-| GET /admin/approvers | ADMIN | Active users with the APPROVER role for assignment management |
-| PUT /admin/requests/:id/assignments/:stage | ADMIN | Reassign an unfinished stage with `{approverId}` and required `If-Match: "<version>"` |
-| GET /audit?category=&stage=&state=&date= | ADMIN | Paginated events filtered by request category, decision stage, new-state status and event date; `from` and `to` can specify an inclusive date range |
-| GET /users | ADMIN | Paginated user summaries, roles and active status |
-| PUT /users/:id/roles | ADMIN | Replace role set with validated role names |
+Base path is `/api/v1`. Except for login, endpoints require `Authorization: Bearer <accessToken>`. Role checks are performed by the backend using current database roles; ADMIN does not implicitly include another role. JSON bodies and successful JSON responses use `application/json`; amounts are decimal strings.
 
-Additional auth, user and approver endpoints support the required UI; user provisioning remains undecided. No public registration or password-reset scope is assumed.
+| Method and path                                           | Access                                          | Request                                                                                        | Success response                                                                                      | Important errors                                                                                                                                                          |
+| --------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/login`                                        | Public                                          | `{email,password}`                                                                             | `200 {accessToken,tokenType,expiresIn,user}`                                                          | `400 INVALID_INPUT`, `401 INVALID_CREDENTIALS`, `429 RATE_LIMITED`                                                                                                        |
+| `POST /auth/logout`                                       | Any valid active-user token                     | No body                                                                                        | `204`, empty body; current token is revoked                                                           | `401 UNAUTHENTICATED`                                                                                                                                                     |
+| `GET /users/me`                                           | Any valid active-user token                     | None                                                                                           | `200 {user:{id,email,displayName,roles}}`                                                             | `401 UNAUTHENTICATED`                                                                                                                                                     |
+| `POST /requests`                                          | REQUESTER                                       | `{type,category,amount,reason}`; optional `Idempotency-Key`                                    | `201 {request}` and quoted version `ETag`                                                             | `400 INVALID_INPUT` / `INVALID_IDEMPOTENCY_KEY`, `401`, `403`, `409 INSUFFICIENT_APPROVERS` / `IDEMPOTENCY_CONFLICT`                                                      |
+| `GET /requests?limit=&cursor=`                            | REQUESTER                                       | Limit 1–100 (default 20); UUID cursor                                                          | `200 {requests,nextCursor}` (own requests)                                                            | `400 INVALID_INPUT`, `401`, `403`                                                                                                                                         |
+| `GET /requests/:id/history`                               | Owner, assigned APPROVER, or ADMIN              | UUID path ID                                                                                   | `200 {request,decisions,auditEvents}` and version `ETag`                                              | `400 INVALID_INPUT`, `401`, `404 NOT_FOUND` (also unrelated requester)                                                                                                    |
+| `POST /requests/:id/decisions`                            | APPROVER; caller must be current assigned actor | `If-Match: "<version>"`; `{decision:"APPROVE"}` or `{decision:"REJECT",rejectionReason:"..."}` | `201 {request,decision}` and new version `ETag`                                                       | `400 INVALID_INPUT`, `401`, `403 FORBIDDEN`, `404`, `409 STALE_REQUEST` / `INVALID_STAGE` / `INVALID_ASSIGNMENTS`, `428 VERSION_REQUIRED`                                 |
+| `GET /approvals/inbox?limit=&cursor=`                     | APPROVER                                        | Limit 1–100 (default 20); UUID cursor                                                          | `200 {requests,nextCursor}` for caller's active undecided assignments                                 | `400 INVALID_INPUT`, `401`, `403`                                                                                                                                         |
+| `GET /users?limit=&cursor=`                               | ADMIN                                           | Limit 1–100 (default 20); UUID cursor                                                          | `200 {users,nextCursor}` with safe identity, active state, roles                                      | `400 INVALID_INPUT`, `401`, `403`                                                                                                                                         |
+| `PUT /users/:id/roles`                                    | ADMIN                                           | `{roles:["REQUESTER","APPROVER"]}`; empty array subject to last-admin rule                     | `200 {userId,roles}`                                                                                  | `400 INVALID_INPUT`, `401`, `403`, `404`, `409 LAST_ACTIVE_ADMIN` / `PENDING_APPROVAL_ASSIGNMENTS`                                                                        |
+| `GET /admin/overview`                                     | ADMIN                                           | None                                                                                           | `200 {totalRequests,pendingRequests,approvedRequests,rejectedRequests,activeUsers,byStatus}`          | `401`, `403`                                                                                                                                                              |
+| `GET /admin/requests?status=&limit=&cursor=`              | ADMIN                                           | Optional status enum, limit 1–100 (default 20), UUID cursor                                    | `200 {requests,nextCursor}` with requester and assignment summaries                                   | `400 INVALID_INPUT`, `401`, `403`                                                                                                                                         |
+| `GET /admin/approvers`                                    | ADMIN                                           | None                                                                                           | `200 {approvers}` of active APPROVER users                                                            | `401`, `403`                                                                                                                                                              |
+| `GET /admin/requests/:id`                                 | ADMIN                                           | UUID path ID                                                                                   | `200 {request,decisions,auditEvents}` with safe actor/requester/approver summaries and version `ETag` | `400 INVALID_INPUT`, `401`, `403`, `404 NOT_FOUND`                                                                                                                        |
+| `PUT /admin/requests/:id/assignments/:stage`              | ADMIN                                           | `If-Match: "<version>"`; `{approverId:"<uuid>"}`                                               | `200 {assignment,event}`                                                                              | `400 INVALID_INPUT` / `INVALID_APPROVER`, `401`, `403`, `404`, `409 STALE_REQUEST` / `REQUEST_CLOSED` / `STAGE_COMPLETED` / `DUPLICATE_APPROVER` / `ASSIGNMENT_UNCHANGED` |
+| `GET /audit?category=&stage=&state=&date=&limit=&cursor=` | ADMIN                                           | Optional filters and pagination; alternatively both `from` and `to`                            | `200 {events,nextCursor}`                                                                             | `400 INVALID_INPUT`, `401`, `403`                                                                                                                                         |
+
+Unknown routes return `404 NOT_FOUND`. Malformed JSON returns `400 INVALID_JSON`, bodies over 16 KB return `413 BODY_TOO_LARGE`, and unexpected failures return `500 INTERNAL_ERROR` with a generic message. Errors have the form `{ "error": { "code": "...", "message": "..." } }`; stack traces and database details are not returned to clients.
+
+### Example requests and responses
+
+Login success (token abbreviated):
+
+```json
+{
+  "accessToken": "<bearer token>",
+  "tokenType": "Bearer",
+  "expiresIn": 3600,
+  "user": {
+    "id": "<uuid>",
+    "email": "requester@example.com",
+    "displayName": "Demo Requester",
+    "roles": ["REQUESTER"]
+  }
+}
+```
+
+Request submission:
+
+```http
+POST /api/v1/requests HTTP/1.1
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+Idempotency-Key: req-2026-0001
+
+{"type":"EXPENSE","category":"TRAVEL","amount":"10001.00","reason":"Customer visit"}
+```
+
+```http
+HTTP/1.1 201 Created
+ETag: "1"
+Content-Type: application/json
+
+{"request":{"id":"<uuid>","reference":"AEG-REQ-2026-00001","version":1,"type":"EXPENSE","category":"TRAVEL","amount":"10001.00","reason":"Customer visit","status":"PENDING","requiredStages":2,"activeStage":1,"assignments":[{"stage":1,"approverId":"<uuid>"},{"stage":2,"approverId":"<different-uuid>"}]}}
+```
+
+This is an illustrative excerpt; the implementation also returns requester and safe approver/assignment relationship fields.
+
+Decision request and representative stale-version response:
+
+```http
+POST /api/v1/requests/<request-uuid>/decisions
+Authorization: Bearer <accessToken>
+If-Match: "1"
+Content-Type: application/json
+
+{"decision":"REJECT","rejectionReason":"Required evidence is missing"}
+```
+
+```json
+{
+  "error": {
+    "code": "STALE_REQUEST",
+    "message": "Request state has changed; reload before deciding"
+  }
+}
+```
+
+Admin reassignment (current request version is required):
+
+```http
+PUT /api/v1/admin/requests/<request-uuid>/assignments/1 HTTP/1.1
+Authorization: Bearer <admin-access-token>
+If-Match: "2"
+Content-Type: application/json
+
+{"approverId":"<active-approver-uuid>"}
+```
+
+```json
+{
+  "assignment": {
+    "id": "<assignment-uuid>",
+    "requestId": "<request-uuid>",
+    "stage": 1,
+    "approverId": "<active-approver-uuid>",
+    "approver": {
+      "id": "<active-approver-uuid>",
+      "displayName": "Demo Approver",
+      "email": "approver@example.com"
+    }
+  },
+  "event": {
+    "action": "APPROVER_REASSIGNED",
+    "requestId": "<request-uuid>",
+    "actorId": "<admin-uuid>",
+    "stage": 1,
+    "previousState": { "status": "PENDING", "activeStage": 1, "version": 2 },
+    "newState": {
+      "status": "PENDING",
+      "activeStage": 1,
+      "version": 3,
+      "previousApproverId": "<old-approver-uuid>",
+      "newApproverId": "<active-approver-uuid>"
+    }
+  }
+}
+```
+
+Audit query example: `GET /api/v1/audit?category=TRAVEL&stage=1&state=APPROVED&date=2026-12-22&limit=20`. It returns `200 {events,nextCursor}`; filter semantics and the audit event example are documented below.
+
+Submission rejects client-provided IDs, reference, state, version, timestamps, or assignment IDs. The server selects approvers automatically. Amount `10000.00` requires one stage; a valid amount above it requires two.
+
+All routes described below use the implemented `/api/v1` base path. There is no public registration or password-reset endpoint.
 
 Audit `state` accepts PENDING, APPROVED or REJECTED and refers to the event's `newState.status` snapshot. `category` matches the associated request category. `stage` accepts 1 or 2 and matches the stage acted on in the event; submission events have a null stage. `date` is YYYY-MM-DD UTC. Alternatively, supply both `from` and `to` as YYYY-MM-DD; both UTC calendar dates are included. `date` cannot be combined with `from` or `to`, and reversed or incomplete ranges are invalid. Filters combine with AND. Audit results order by event timestamp and ID descending, with `limit` defaulting to 20 and capped at 100; `cursor` is the last event UUID.
 
@@ -94,7 +203,12 @@ The existing 20 attempts/IP/15-minute process-local limiter returns 429 RATE_LIM
 POST /api/v1/requests (REQUESTER) returns 201 `{request}` with id, reference, version, type, category, amount, reason, status, activeStage, requiredStages, submittedAt, updatedAt, safe requester details and stage assignments including safe approver details. Unknown body fields are rejected, including client ID/reference/state/version/timestamps. Example body:
 
 ```json
-{"type":"EXPENSE","category":"TRAVEL","amount":"10001.00","reason":"Customer visit"}
+{
+  "type": "EXPENSE",
+  "category": "TRAVEL",
+  "amount": "10001.00",
+  "reason": "Customer visit"
+}
 ```
 
 The server automatically creates exactly one assignment for amounts <=10,000 and exactly two distinct assignments above 10,000. Amounts must be positive decimal strings with at most 16 integer and 2 fractional digits (no rounding, exponent notation or floating-point input). Category is trimmed meaningful text up to 100 characters; reasons up to 2,000. EXPENSE and ACCESS are supported.
@@ -116,7 +230,16 @@ Run npm run test:workflow, npm run test:auth, npm run test:db, npm run typecheck
 Example response fields after the first approval of a two-stage request (excerpt; the full response also contains request details, assignments and decision metadata):
 
 ```json
-{"request":{"reference":"AEG-REQ-2026-00001","status":"PENDING","activeStage":2,"requiredStages":2,"version":2},"decision":{"outcome":"APPROVED","stage":1,"rejectionReason":null}}
+{
+  "request": {
+    "reference": "AEG-REQ-2026-00001",
+    "status": "PENDING",
+    "activeStage": 2,
+    "requiredStages": 2,
+    "version": 2
+  },
+  "decision": { "outcome": "APPROVED", "stage": 1, "rejectionReason": null }
+}
 ```
 
 ## Task 04 business-rule hardening
