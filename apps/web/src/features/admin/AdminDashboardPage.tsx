@@ -65,55 +65,68 @@ export function AdminDashboardPage() {
             </Card>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-              <KpiCard
-                label="Total requests"
-                value={String(data.totalRequests)}
-                description="All requests recorded"
-                icon={<Files size={19} />}
-              />
-              <KpiCard
-                label="Pending"
-                value={String(data.pendingRequests)}
-                description="Awaiting approval"
-                icon={<Clock3 size={19} />}
-              />
-              <KpiCard
-                label="Approved"
-                value={String(data.approvedRequests)}
-                description="Completed successfully"
-                icon={<CheckCircle2 size={19} />}
-              />
-              <KpiCard
-                label="Active users"
-                value={String(data.activeUsers)}
-                description="Currently enabled accounts"
-                icon={<Users size={19} />}
-              />
-              <KpiCard
-                label="Rejected"
-                value={String(data.rejectedRequests)}
-                description="Requests declined"
-                icon={<XCircle size={19} />}
-              />
+              <Link
+                className="rounded-xl focus-visible:outline-offset-2"
+                to="/admin/requests"
+              >
+                <KpiCard
+                  label="Total requests"
+                  value={String(data.totalRequests)}
+                  description="All requests recorded"
+                  icon={<Files size={19} />}
+                />
+              </Link>
+              <Link
+                className="rounded-xl focus-visible:outline-offset-2"
+                to="/admin/requests?status=PENDING"
+              >
+                <KpiCard
+                  label="Pending"
+                  value={String(data.pendingRequests)}
+                  description="Awaiting approval"
+                  icon={<Clock3 size={19} />}
+                />
+              </Link>
+              <Link
+                className="rounded-xl focus-visible:outline-offset-2"
+                to="/admin/requests?status=APPROVED"
+              >
+                <KpiCard
+                  label="Approved"
+                  value={String(data.approvedRequests)}
+                  description="Completed successfully"
+                  icon={<CheckCircle2 size={19} />}
+                />
+              </Link>
+              <Link
+                className="rounded-xl focus-visible:outline-offset-2"
+                to="/admin/requests?status=REJECTED"
+              >
+                <KpiCard
+                  label="Rejected"
+                  value={String(data.rejectedRequests)}
+                  description="Request declined"
+                  icon={<XCircle size={19} />}
+                />
+              </Link>
+              <Link
+                className="rounded-xl focus-visible:outline-offset-2"
+                to="/admin/users"
+              >
+                <KpiCard
+                  label="Active users"
+                  value={String(data.activeUsers)}
+                  description="Manage accounts and roles"
+                  icon={<Users size={19} />}
+                />
+              </Link>
             </div>
           )}
-          <Card className="p-6">
+          <Card className="p-4">
             <div className="flex items-center gap-2">
               <Activity size={18} className="text-action" aria-hidden="true" />
-              <h2 className="font-semibold">Requests by status</h2>
+              <h2 className="font-semibold">Administration</h2>
             </div>
-            <dl className="mt-5 grid gap-4 sm:grid-cols-3">
-              {(["PENDING", "APPROVED", "REJECTED"] as const).map((status) => (
-                <div key={status} className="rounded-lg border border-line p-4">
-                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted">
-                    {status.toLowerCase()}
-                  </dt>
-                  <dd className="mt-2 text-2xl font-semibold tabular-nums">
-                    {data.byStatus[status]}
-                  </dd>
-                </div>
-              ))}
-            </dl>
             <div className="mt-5 flex flex-wrap gap-3 text-sm font-semibold">
               <Link className="text-action hover:underline" to="/admin/users">
                 Manage users

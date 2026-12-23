@@ -100,9 +100,32 @@ export function RequestListPage({
               {
                 key: "type",
                 label: inbox ? "Requester" : "Type",
-                render: (r) => (inbox ? r.requester.displayName : r.type),
+                render: (r) =>
+                  inbox ? (
+                    <div className="max-w-56">
+                      <p className="font-medium">{r.requester.displayName}</p>
+                      {r.requester.email && (
+                        <p
+                          className="truncate text-xs text-muted"
+                          title={r.requester.email}
+                        >
+                          {r.requester.email}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    r.type
+                  ),
               },
-              { key: "category", label: "Category", render: (r) => r.category },
+              {
+                key: "category",
+                label: "Category",
+                render: (r) => (
+                  <span className="block max-w-44 truncate" title={r.category}>
+                    {r.category}
+                  </span>
+                ),
+              },
               {
                 key: "amount",
                 label: "Amount",

@@ -68,9 +68,9 @@ export function PageHeading({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold sm:text-[28px]">{title}</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
+      <div className="min-w-0">
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        <p className="mt-1 max-w-2xl text-sm leading-5 text-muted">
           {description}
         </p>
       </div>
@@ -109,15 +109,15 @@ export function KpiCard({
   icon: ReactNode;
 }) {
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-medium text-muted">{label}</h2>
         <span className="text-primary" aria-hidden="true">
           {icon}
         </span>
       </div>
-      <p className="mt-4 text-3xl font-semibold tabular-nums">{value}</p>
-      <p className="mt-2 text-xs leading-5 text-muted">{description}</p>
+      <p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p>
+      <p className="mt-1 text-xs leading-4 text-muted">{description}</p>
     </Card>
   );
 }
@@ -129,12 +129,9 @@ export function EmptyState({
   description: string;
 }) {
   return (
-    <div className="flex flex-col items-center px-5 py-12 text-center">
-      <span className="mb-4 rounded-full bg-slate-100 p-3 text-muted">
-        <Inbox size={24} aria-hidden="true" />
-      </span>
+    <div className="flex flex-col items-center px-5 py-8 text-center">
       <h3 className="font-semibold">{title}</h3>
-      <p className="mt-2 max-w-md text-sm leading-6 text-muted">
+      <p className="mt-1 max-w-md text-sm leading-5 text-muted">
         {description}
       </p>
     </div>
@@ -144,7 +141,7 @@ export function LoadingState() {
   return (
     <div
       role="status"
-      className="flex items-center justify-center gap-2 p-10 text-sm text-muted"
+      className="flex items-center justify-center gap-2 p-7 text-sm text-muted"
     >
       <LoaderCircle className="animate-spin" size={18} aria-hidden="true" />
       Loading workspace...
@@ -175,12 +172,12 @@ export function DataTable<T>({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[580px] text-left text-sm">
+      <table className="w-full min-w-[640px] text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead className="border-y border-line bg-slate-50 text-xs uppercase tracking-wide text-muted">
           <tr>
             {columns.map((c) => (
-              <th key={c.key} scope="col" className="px-5 py-3.5 font-semibold">
+              <th key={c.key} scope="col" className="px-3 py-3 font-semibold">
                 {c.label}
               </th>
             ))}
@@ -190,7 +187,10 @@ export function DataTable<T>({
           {rows.map((row) => (
             <tr key={rowKey(row)} className="border-b border-line">
               {columns.map((c) => (
-                <td key={c.key} className="px-5 py-4">
+                <td
+                  key={c.key}
+                  className="max-w-72 px-3 py-3 align-top break-words"
+                >
                   {c.render(row)}
                 </td>
               ))}

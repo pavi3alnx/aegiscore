@@ -14,7 +14,13 @@ import { ApiError } from "../../services/api";
 import { history, decide } from "../../services/requests";
 import { useAuth } from "../auth/AuthProvider";
 import type { RequestHistory, Decision } from "../../types/requests";
-import { meaningful, timestamp, stageLabel } from "./validation";
+import {
+  auditDescription,
+  auditState,
+  meaningful,
+  timestamp,
+  stageLabel,
+} from "./validation";
 export function RequestDetailsPage() {
   const { id = "" } = useParams();
   const location = useLocation();
@@ -29,7 +35,10 @@ export function RequestDetailsPage() {
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const [blocked, setBlocked] = useState(false);
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState<{
+    message: string;
+    tone: "positive" | "neutral";
+  } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -53,7 +62,7 @@ export function RequestDetailsPage() {
     setCommand(null);
     setReason("");
     setDecisionError("");
-    setSuccess("");
+    setSuccess(null);
   }, [id]);
   const r = data?.request;
   const current = r?.assignments.find((a) => a.stage === r.activeStage);
@@ -78,11 +87,13 @@ export function RequestDetailsPage() {
     setBusy(true);
     try {
       const result = await decide(r.id, r.version, command, reason.trim());
-      setSuccess(
-        command === "REJECT"
-          ? `Request ${result.request.reference} rejected.`
-          : `Approval recorded for ${result.request.reference}.`,
-      );
+      setSuccess({
+        message:
+          command === "REJECT"
+            ? `Request ${result.request.reference} rejected.`
+            : `Approval recorded for ${result.request.reference}.`,
+        tone: command === "REJECT" ? "neutral" : "positive",
+      });
       setCommand(null);
       setReason("");
       setRevision((x) => x + 1);
@@ -139,9 +150,9 @@ export function RequestDetailsPage() {
       {(success || submitted) && (
         <p
           role="status"
-          className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-800"
+          className={`rounded-md border px-3 py-2 text-sm ${success?.tone === "neutral" ? "border-amber-200 bg-amber-50 text-amber-900" : "border-green-200 bg-green-50 text-green-800"}`}
         >
-          {success || submitted}
+          {success?.message || submitted}
         </p>
       )}
       {decisionError && !command && <ErrorState message={decisionError} />}
@@ -289,17 +300,14 @@ export function RequestDetailsPage() {
           {data.auditEvents.map((e) => (
             <li key={e.id} className="border-l-2 border-line pl-4">
               <p className="text-sm font-semibold">
-                {e.action.replaceAll("_", " ")}
+                {auditDescription(e.action, e.stage)}
               </p>
               <p className="mt-1 text-xs text-muted">
                 {actor(e.actorId)} | {timestamp(e.occurredAt)}
                 {e.stage ? ` | Stage ${e.stage}` : ""}
               </p>
-              <p className="mt-2 break-words font-mono text-xs text-muted">
-                {e.previousState
-                  ? JSON.stringify(e.previousState)
-                  : "Not submitted"}{" "}
-                {" to "} {JSON.stringify(e.newState)}
+              <p className="mt-1 break-words text-xs text-muted">
+                {auditState(e.previousState)} → {auditState(e.newState)}
               </p>
             </li>
           ))}

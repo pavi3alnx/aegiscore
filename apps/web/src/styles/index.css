@@ -45,16 +45,16 @@
 }
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-slate-50 disabled:opacity-60;
+    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-line bg-white px-3 py-2 text-sm font-semibold text-ink transition-colors hover:bg-slate-50 disabled:opacity-60;
   }
   .btn-primary {
     @apply border-action bg-action text-white hover:bg-[#20517f];
   }
   .field {
-    @apply block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-3 text-sm text-ink placeholder:text-muted focus:border-action;
+    @apply block w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm text-ink placeholder:text-muted focus:border-action;
   }
   .card {
-    @apply rounded-xl border border-line bg-white shadow-sm;
+    @apply rounded-lg border border-line bg-white shadow-sm;
   }
   .sidebar-link {
     @apply flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-300 hover:bg-[#3F4860] hover:text-white;
@@ -62,6 +62,9 @@
   .sidebar-link[aria-current="page"] {
     @apply bg-[#3F4860] text-white;
     box-shadow: inset 3px 0 #5b8fc9;
+  }
+  .detail-label {
+    @apply text-[11px] font-semibold uppercase tracking-wide text-muted;
   }
 }
 @media (prefers-reduced-motion: reduce) {

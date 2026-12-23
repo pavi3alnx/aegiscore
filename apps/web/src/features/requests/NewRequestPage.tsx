@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { LoaderCircle } from "lucide-react";
 import { Button, Card, ErrorState, PageHeading } from "../../components/ui";
 import { submitRequest } from "../../services/requests";
 import type { Submission } from "../../types/requests";
@@ -25,7 +26,7 @@ export function NewRequestPage() {
       !monetary.valid
     ) {
       setError(
-        "Enter a meaningful category (up to 100 characters), reason (up to 2,000 characters), and a positive decimal amount with at most two decimal places.",
+        "Check the required fields. Amount must be positive, with up to 16 whole-number digits and two decimal places.",
       );
       return;
     }
@@ -106,7 +107,13 @@ export function NewRequestPage() {
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder="0.00"
+                    maxLength={19}
+                    aria-label="Amount"
+                    aria-invalid={amount.length > 0 && !monetary.valid}
                   />
+                  <span className="mt-1 block text-xs text-muted">
+                    Positive amount; maximum two decimal places.
+                  </span>
                 </label>
               </div>
               <label className="block text-sm font-semibold">
@@ -119,8 +126,9 @@ export function NewRequestPage() {
                 />
               </label>
               <p className="text-xs leading-5 text-muted">
-                If submission fails, retry with unchanged fields to reuse its
-                idempotency key. Reloading this page loses that in-memory key.
+                Approvers are assigned automatically using current workload. If
+                submission fails, retry with unchanged fields to reuse its
+                idempotency key; reloading loses that in-memory key.
               </p>
               <div className="flex justify-end gap-3">
                 {busy ? (
@@ -130,8 +138,15 @@ export function NewRequestPage() {
                     Cancel
                   </Link>
                 )}
-                <Button primary type="submit" disabled={busy}>
-                  {busy ? "Submitting..." : "Submit request"}
+                <Button primary type="submit" disabled={busy} aria-busy={busy}>
+                  {busy ? (
+                    <>
+                      <LoaderCircle className="animate-spin" size={15} />{" "}
+                      Submitting…
+                    </>
+                  ) : (
+                    "Submit request"
+                  )}
                 </Button>
               </div>
             </fieldset>
@@ -146,9 +161,11 @@ export function NewRequestPage() {
             2 becomes actionable after stage 1 is approved.
           </p>
           <p className="mt-4 rounded-lg bg-blue-50 p-3 text-sm text-action">
-            {monetary.twoStages
-              ? "Two approval stages required"
-              : "One approval stage for amounts up to 10,000"}
+            {!monetary.valid
+              ? "Enter a valid positive amount to preview approval stages."
+              : monetary.twoStages
+                ? "Two distinct approval stages required."
+                : "One approval stage required (amount up to 10,000)."}
           </p>
         </Card>
       </div>

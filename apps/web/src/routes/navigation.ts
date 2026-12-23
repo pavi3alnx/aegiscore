@@ -13,18 +13,6 @@ export const routes: {
     icon: "dashboard",
   },
   {
-    path: "/dashboard/approver",
-    label: "Approver Dashboard",
-    roles: ["APPROVER"],
-    icon: "dashboard",
-  },
-  {
-    path: "/dashboard/requester",
-    label: "Requester Dashboard",
-    roles: ["REQUESTER"],
-    icon: "dashboard",
-  },
-  {
     path: "/requests",
     label: "My Requests",
     roles: ["REQUESTER"],
@@ -64,9 +52,9 @@ export const routes: {
 export function homeFor(user: User) {
   return user.roles.includes("ADMIN")
     ? "/dashboard/admin"
-    : user.roles.includes("APPROVER")
-      ? "/dashboard/approver"
-      : user.roles.includes("REQUESTER")
-        ? "/dashboard/requester"
+    : user.roles.includes("REQUESTER")
+      ? "/requests"
+      : user.roles.includes("APPROVER")
+        ? "/approvals"
         : "/profile";
 }

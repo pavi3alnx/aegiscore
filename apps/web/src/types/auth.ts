@@ -3,6 +3,7 @@ export interface User {
   id: string;
   email: string;
   displayName: string;
+  isActive?: boolean;
   roles: Role[];
 }
 export interface LoginResponse {
